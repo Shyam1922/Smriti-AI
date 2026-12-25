@@ -18,6 +18,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
 
   const question = 'Why do seed banks control storage conditions and also test seeds?'
   expect(seen).toEqual([
+    'Read to feedback: The Science of Seeds (text)',
     'New reader: The Science of Seeds (text)',
     'Saved place: The Science of Seeds (text)',
     'Long page: The Science of Seeds (text)',
@@ -67,6 +68,7 @@ test('the sample book turns pages, and each sample opens at its own place', asyn
   const user = userEvent.setup()
   render(<App />)
 
+  await user.click(screen.getByRole('radio', { name: 'New reader' }))
   await user.click(screen.getByRole('button', { name: 'Next page' }))
   expect(screen.getByText(/^A seed bank keeps seeds cool/)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Hide the page and answer' }))
@@ -75,4 +77,21 @@ test('the sample book turns pages, and each sample opens at its own place', asyn
   await user.click(screen.getByRole('radio', { name: 'Hindi book' }))
   expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
   expect(screen.getByText('Your place is saved on page 1.')).toBeInTheDocument()
+})
+
+test('the whole flow says it is sample data, and shows a partial result before a full one', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  const press = (name: string) => user.click(screen.getByRole('button', { name }))
+  expect(screen.getByText(/^Sample data: nothing reads your answer/)).toBeInTheDocument()
+
+  await press('Next page')
+  await press('Hide the page and answer')
+  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Cold')
+  await press('Check answer')
+  expect(screen.getByRole('heading', { name: 'You remembered 1 of 2 ideas' })).toBeInTheDocument()
+
+  await press('Try again')
+  await press('Check answer')
+  expect(screen.getByRole('heading', { name: 'You remembered every idea' })).toBeInTheDocument()
 })

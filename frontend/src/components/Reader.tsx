@@ -41,7 +41,7 @@ export function Reader({ title, titleLanguage, page, savedPage, onTurnPage, onSa
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 lang={titleLanguage} className="font-book text-2xl leading-snug">
+        <h2 lang={titleLanguage} tabIndex={-1} className="font-book text-2xl leading-snug outline-none">
           {title}
         </h2>
         <p ref={pageLine} tabIndex={-1} className="text-soft mt-1 scroll-mt-6 outline-none">

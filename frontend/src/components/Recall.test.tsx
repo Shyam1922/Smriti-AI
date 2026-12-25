@@ -4,7 +4,14 @@ import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { Recall } from './Recall'
 
-function show({ answer = '', sourceViewed = false, questionLanguage = 'en' } = {}) {
+type Options = {
+  answer?: string
+  sourceViewed?: boolean
+  questionLanguage?: string
+  hint?: { text: string; language: string } | null
+}
+
+function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint = null }: Options = {}) {
   const onCheck = vi.fn<(answer: string) => void>()
   const onShowInBook = vi.fn<() => void>()
   function Parent() {
@@ -13,6 +20,7 @@ function show({ answer = '', sourceViewed = false, questionLanguage = 'en' } = {
       <Recall
         question="Why do seed banks test seeds?"
         questionLanguage={questionLanguage}
+        hint={hint}
         answer={draft}
         onAnswerChange={setDraft}
         sourceViewed={sourceViewed}
@@ -139,4 +147,16 @@ test('a question continued after opening the book says so', () => {
   expect(screen.getByRole('button', { name: 'Show in book' })).toHaveAccessibleDescription(
     /You opened the book for this question/,
   )
+})
+
+test('a hint appears only on a retry, in its own language, and the help text changes', () => {
+  show({ hint: { text: 'बीज कैसे जाँचते हैं?', language: 'hi' } })
+  expect(screen.getByText('बीज कैसे जाँचते हैं?')).toHaveAttribute('lang', 'hi')
+  expect(screen.getByRole('textbox')).toHaveAccessibleDescription(/^Add to your answer or change it\./)
+})
+
+test('without a hint there is no hint panel', () => {
+  show()
+  expect(screen.queryByText('Hint')).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox')).toHaveAccessibleDescription(/^Use your own words\./)
 })

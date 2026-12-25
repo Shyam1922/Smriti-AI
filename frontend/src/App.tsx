@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Feedback, type FeedbackResult } from './components/Feedback'
 import { Reader, type BookPage } from './components/Reader'
+import { ReadingFlow } from './components/ReadingFlow'
 import { Recall } from './components/Recall'
 import type { IdeaStatus } from './lib/evidence'
 
@@ -12,6 +13,11 @@ const swatches = [
   { name: 'Marigold', className: 'bg-marigold' },
   { name: 'Border green', className: 'bg-edge' },
 ]
+
+type FlowSample = {
+  name: string
+  flow: true
+}
 
 type ReaderSample = {
   name: string
@@ -55,7 +61,7 @@ const bookPage = (page: number, total_pages: number, language: string, text: str
   recall_available: page === 2,
 })
 
-const firstSample: ReaderSample = {
+const firstReader: ReaderSample = {
   name: 'New reader',
   title: 'The Science of Seeds',
   pages: [bookPage(1, 2, 'en', seedPageOne), bookPage(2, 2, 'en', seedPageTwo)],
@@ -63,10 +69,10 @@ const firstSample: ReaderSample = {
   savedPage: null,
 }
 const readerSamples: ReaderSample[] = [
-  firstSample,
-  { ...firstSample, name: 'Saved place', startPage: 2, savedPage: 2 },
+  firstReader,
+  { ...firstReader, name: 'Saved place', startPage: 2, savedPage: 2 },
   {
-    ...firstSample,
+    ...firstReader,
     name: 'Long page',
     pages: [
       bookPage(1, 2, 'en', Array.from({ length: 6 }, () => `${seedPageOne} ${seedPageTwo}`).join('\n\n')),
@@ -152,14 +158,16 @@ const recallSamples: RecallSample[] = [
   { ...firstRecall, name: 'Long answer', draft: `${partialAnswer} `.repeat(40).slice(0, 1990) },
   { ...firstRecall, name: 'Hindi question', question: hindiQuestion, questionLanguage: 'hi' },
 ]
+const oneRemembered = seedSample('One remembered', partialAnswer, 'covered', 'missing')
+const allRemembered = seedSample(
+  'All remembered',
+  'Cool aur dry rakhne se ageing slow hoti hai, aur sprout test se pata chalta hai ki seeds abhi bhi ug sakte hain.',
+  'covered',
+  'covered',
+)
 const feedbackSamples: FeedbackSample[] = [
-  seedSample('One remembered', partialAnswer, 'covered', 'missing'),
-  seedSample(
-    'All remembered',
-    'Cool aur dry rakhne se ageing slow hoti hai, aur sprout test se pata chalta hai ki seeds abhi bhi ug sakte hain.',
-    'covered',
-    'covered',
-  ),
+  oneRemembered,
+  allRemembered,
   seedSample('None remembered', 'Seeds are small.', 'missing', 'missing'),
   seedSample('Wrong claim', 'Cold, dry storage slows ageing. Seeds never need testing.', 'covered', 'contradicted'),
   seedSample(
@@ -199,7 +207,10 @@ const feedbackSamples: FeedbackSample[] = [
   },
 ]
 
+const flowSample: FlowSample = { name: 'Read to feedback', flow: true }
+
 const sampleGroups = [
+  { title: 'Whole flow', samples: [flowSample] },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
   { title: 'Feedback screen', samples: feedbackSamples },
@@ -227,7 +238,7 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
 
 /** Temporary style check. The real app replaces this page. */
 export function App() {
-  const [selected, setSelected] = useState<ReaderSample | RecallSample | FeedbackSample>(firstSample)
+  const [selected, setSelected] = useState<FlowSample | ReaderSample | RecallSample | FeedbackSample>(flowSample)
   const [draft, setDraft] = useState('')
   const [pressed, setPressed] = useState('')
 
@@ -265,7 +276,17 @@ export function App() {
       </header>
 
       <section aria-label="Sample screen">
-        {'pages' in selected ? (
+        {'flow' in selected ? (
+          <ReadingFlow
+            title={firstReader.title}
+            titleLanguage="en"
+            pages={firstReader.pages}
+            question={seedQuestion}
+            questionLanguage="en"
+            checkAnswer={(_answer, previous) => (previous ? allRemembered.feedback : oneRemembered.feedback)}
+            notice="Sample data: nothing reads your answer. The first check always shows 1 of 2 ideas, and the second shows every idea."
+          />
+        ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
         ) : 'feedback' in selected ? (
           <Feedback
@@ -284,6 +305,7 @@ export function App() {
             key={selected.name}
             question={selected.question}
             questionLanguage={selected.questionLanguage}
+            hint={null}
             answer={draft}
             onAnswerChange={(answer) => {
               setDraft(answer)
@@ -295,7 +317,7 @@ export function App() {
           />
         )}
         <p aria-live="polite" className="text-soft mt-3 min-h-6">
-          {pressed && `“${pressed}” works. The next step isn’t connected yet.`}
+          {pressed && `“${pressed}” works. To see what comes next, choose “${flowSample.name}”.`}
         </p>
       </section>
 

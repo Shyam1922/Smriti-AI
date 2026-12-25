@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
+import { Hint } from './Hint'
 import { Passage } from './Passage'
 
 export type FeedbackResult = {
@@ -77,7 +78,9 @@ export function Feedback({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-2xl leading-snug font-medium">{headline(feedback)}</h2>
+        <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
+          {headline(feedback)}
+        </h2>
         <p lang={questionLanguage} className="mt-3">
           {question}
         </p>
@@ -109,12 +112,7 @@ export function Feedback({
         ))}
       </ul>
 
-      {hint !== null && (
-        <div className="bg-marigold rounded-lg px-4 py-3">
-          <p className="font-medium">Hint</p>
-          <p lang={language}>{hint}</p>
-        </div>
-      )}
+      {hint !== null && <Hint text={hint} language={language} />}
 
       <div className="flex flex-col gap-3">
         {retry_allowed && (

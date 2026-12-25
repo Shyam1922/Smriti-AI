@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Cloth } from './Cloth'
+import { Hint } from './Hint'
 
 const LIMIT = 2000
 const COUNTER_STARTS_AT = 1800
@@ -8,6 +9,8 @@ const COUNTER_STARTS_AT = 1800
 type RecallProps = {
   question: string
   questionLanguage: string
+  /** The hint from the last feedback, when the student is trying again. */
+  hint: { text: string; language: string } | null
   /** The parent keeps the answer, so it survives opening the book or a failed check. */
   answer: string
   onAnswerChange: (answer: string) => void
@@ -24,6 +27,7 @@ const characters = (count: number) => `${count} ${count === 1 ? 'character' : 'c
 export function Recall({
   question,
   questionLanguage,
+  hint,
   answer,
   onAnswerChange,
   sourceViewed,
@@ -47,9 +51,11 @@ export function Recall({
     <div className="flex flex-col gap-6">
       <Cloth height={192} label="The page is hidden while you answer" />
 
-      <h2 lang={questionLanguage} className="text-2xl leading-snug font-medium">
+      <h2 lang={questionLanguage} tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
         {question}
       </h2>
+
+      {hint && <Hint {...hint} />}
 
       <form
         noValidate
@@ -67,7 +73,7 @@ export function Recall({
             Your answer
           </label>
           <p id={`${id}-help`} className="text-soft">
-            Use your own words.
+            {hint ? 'Add to your answer or change it.' : 'Use your own words.'}
           </p>
           <textarea
             ref={answerBox}

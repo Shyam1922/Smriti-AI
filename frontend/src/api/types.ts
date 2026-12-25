@@ -1,0 +1,72 @@
+import type { AssessedIdea } from '../lib/evidence'
+
+/* The records in contracts/data-contract.md, v0.3. Names match the server.
+   Times are text such as 2026-12-25T10:10:00+05:30. */
+
+export type Consent = { text_assessment: boolean; speech: boolean }
+
+export type SessionInfo = {
+  expires_at: string
+  /** Null until the student has answered the question about consent. */
+  consent: Consent | null
+  /** English is always first. */
+  feedback_languages: string[]
+}
+
+export type Book = { book_id: string; title: string; language: string; total_pages: number }
+
+export type Page = {
+  book_id: string
+  page: number
+  total_pages: number
+  language: string
+  text: string
+  recall_available: boolean
+}
+
+export type Bookmark = { book_id: string; page: number }
+
+export type DueReview = { challenge_id: string; book_id: string; page: number; due_at: string }
+
+export type ReviewSummary = { due_reviews: DueReview[]; next_review_at: string | null }
+
+export type ChallengeInput = {
+  book_id: string
+  page: number
+  /** The challenge_id of a due review, or null to continue or practise. */
+  review_of: string | null
+}
+
+export type Challenge = { challenge_id: string; question: string; language: string; source_viewed: boolean }
+
+export type Opening = ReviewSummary & {
+  book: Book
+  bookmark: Bookmark | null
+  open_challenge: (Challenge & { book_id: string; page: number }) | null
+}
+
+export type Transcript = { text: string; language: string }
+
+export type AttemptInput = {
+  challenge_id: string
+  /** Use a new ID for each deliberate answer. To retry after a lost connection,
+   *  send the same object again, so the server can recognise it. */
+  client_request_id: string
+  answer: string
+  source_viewed: boolean
+  feedback_language: string
+}
+
+export type Feedback = {
+  attempt_id: string
+  challenge_id: string
+  /** Language of the messages and hint. */
+  language: string
+  result: 'complete' | 'partial' | 'uncertain'
+  ideas: (AssessedIdea & { message: string })[]
+  hint: string | null
+  retry_allowed: boolean
+  assessed_at: string
+  /** The next review of this question. It may already be in the past. */
+  next_review_at: string | null
+}
