@@ -1,9 +1,71 @@
 # Smriti AI
 
-Remember what you read.
+**Remember what you read.**
 
-Smriti AI is being built to help college students and competitive exam aspirants remember what they read. You read a short passage, hide it and explain it in your own words, by voice or typing. Smriti points out a missing idea, shows where it appears in the book and brings it back for review later.
+Smriti AI helps college students and competitive exam aspirants remember what they read. You read a page, hide it, and explain it in your own words. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later.
 
 Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Books.
 
-**Status, 25 December 2026:** planning. There is no working app yet.
+## Status on 26 December 2026
+
+You can try the reading flow with sample data. It does not check real answers yet, and nothing calls Sarvam yet.
+
+| Part | State |
+|---|---|
+| Read a page, hide it, answer, see feedback, try again | Works with sample data |
+| Client for the planned API | Built and tested against example responses. The screens do not use it yet |
+| Backend, answer checking and saved reviews | Not built yet |
+| Answering by voice and hearing feedback | Not built yet |
+
+## How it works
+
+1. **Read** a short page.
+2. **Hide it and answer** a question from memory. A block print cloth covers the page.
+3. **See feedback.** The cloth lifts only from the ideas you remembered. Anything you missed stays covered, and you get a hint.
+4. **Try again.** Your earlier answer stays in the box, so you can add to it.
+5. **Review later.** The plan is 24 hours after a correct answer. If you missed an idea or opened the book first, it is 10 minutes.
+
+Sarvam's models are planned for checking answers against the book, turning speech into text and reading feedback aloud.
+
+## Run it on your computer
+
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24, or 22.12 or later in version 22. You don't need an API key.
+
+```sh
+git clone https://github.com/Shyam1922/Smriti-AI.git
+cd Smriti-AI/frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. The first answer you check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples.
+
+If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
+
+## Check the code
+
+Run these in the `frontend` folder:
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+## What is in this repository
+
+| Folder | Contents |
+|---|---|
+| [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
+| [frontend/src/lib](frontend/src/lib) | The rules that decide what the cloth covers |
+| [frontend/src/api](frontend/src/api) | The client for the planned API |
+| [contracts](contracts) | The agreed API, service and data rules, with example responses |
+
+The frontend uses React, TypeScript, Vite and Tailwind CSS.
+
+## Built with care for readers
+
+- The hidden page is removed from the screen's code while you answer, so a screen reader can't read it out either.
+- If the app can't be sure where an idea is on the page, it keeps the whole page covered.
+- The reading flow works with a keyboard, and results are never shown by colour alone.
