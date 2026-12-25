@@ -325,6 +325,15 @@
       "expected_status": 409,
       "code": "challenge_closed",
       "allow_reading": true
+    },
+    {
+      "case": "mismatched_activity_id",
+      "base": "partial-answer",
+      "request_headers": {
+        "X-Activity-ID": "different-id"
+      },
+      "expected_status": 422,
+      "code": "invalid_input"
     }
   ]
 }

@@ -1,10 +1,10 @@
-# Smriti AI · Data contract · v0.3 draft
+# Smriti AI · Data contract · v0.3 approved
 
-Read with [HTTP](api-contract.md) and [services](service-contract.md). Consent choices, guest lifetime and deletion, initial intervals, visibility and the 500/503 split are settled product decisions. Wire representations and operations await review.
+Read with [HTTP](api-contract.md) and [services](service-contract.md). Consent choices, guest lifetime and deletion, initial intervals, visibility and the 500/503 split are settled product decisions. Approved with N1–N4 on 25 December 2026.
 
 ## Wire records
 
-All listed keys required. A question mark permits JSON null. Use UTF-8, BCP 47 language tags, one-based integer pages through total_pages and RFC 3339 times with Z or explicit offset. Compare instants and display local time. Use globally unique opaque random IDs for live private resources. Always query by both session and ID. Scope client_request_id uniqueness to the session. Fixture aliases q1, q2, i1 and similar are deterministic stand-ins. Book IDs identify immutable shared editions.
+All listed keys required. A question mark permits JSON null. Use UTF-8, BCP 47 language tags, one-based integer pages through total_pages and RFC 3339 times with Z or explicit offset. Compare instants and display local time. Use globally unique opaque random IDs for live private resources. Always query by both session and ID. Scope client_request_id uniqueness to the session. `X-Activity-ID` must match `[A-Za-z0-9_-]{1,64}` over the entire value. On POST /attempts this constraint also applies to client_request_id because the two must match. Fixture aliases q1, q2, i1 and similar are deterministic stand-ins. Book IDs identify immutable shared editions.
 
 | Record | Fields and constraints |
 |---|---|

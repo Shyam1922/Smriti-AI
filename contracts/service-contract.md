@@ -1,6 +1,6 @@
-# Smriti AI · Service contract · v0.3 draft
+# Smriti AI · Service contract · v0.3 approved
 
-Proposed async Python interfaces for review. See [routes and error table](api-contract.md) and [records and state](data-contract.md). No framework, database or external provider is selected here.
+Approved async Python interfaces, 25 December 2026 (N1–N4). See [routes and error table](api-contract.md) and [records and state](data-contract.md). No framework, database or external provider is selected here.
 
 ## Boundary
 
@@ -11,7 +11,7 @@ Inject a request-scoped service bundle with a unit-of-work factory, session-scop
 | Owner | Signature | Effect |
 |---|---|---|
 | SessionService | `start(cookie: Optional[str]) -> SessionGrant` | Reuse active or create new. Private token and created flag stay in the route layer. Serialize only SessionInfo. |
-| SessionService | `resolve(cookie: Optional[str]) -> Context` | Internal. Reject missing, expired or revoked sessions with session_expired. Resolution alone never extends lifetime. |
+| SessionService | `resolve(cookie: Optional[str], activity_id: Optional[str]) -> Context` | Internal. Pass the route’s X-Activity-ID or None into Context. Reject missing, expired or revoked sessions with session_expired. Resolution alone never extends lifetime. |
 | SessionService | `set_consent(ctx: Context, text_assessment: bool, speech: bool) -> Consent` | Replace both values atomically. False withdraws future permission. No provider call. |
 | ReadingService | `open_reader(ctx: Context) -> Opening` | Read book, bookmark, ReviewSummary and open_challenge in one snapshot. Include active location and persisted source flag without revealing criteria. No renewal. |
 | ReadingService | `read_page(ctx: Context, book_id: str, page: int) -> Page` | Return immutable page with recall availability. |
@@ -28,7 +28,7 @@ Inject a request-scoped service bundle with a unit-of-work factory, session-scop
 ## Session and challenge transactions
 
 - Apply the [session policy](data-contract.md#session-policy) on successful student activity only. Use the [renewal table](api-contract.md#operations) and optional X-Activity-ID from the route. Only renew after a qualifying success. Atomically deduplicate renewal by session and activity ID for the session lifetime. Ignore absent or previously consumed IDs for renewal. Record only the first effective source mark. A newly saved assessment requires a matching activity ID and client_request_id. Reject a missing or mismatched grading header as invalid_input before grading. Do not infer intent from cookie presence. Background refreshes, duplicate network deliveries and failures never renew expiry. Return expiry to cookie handling via request-scoped session metadata. Use the refreshed expiry for SessionInfo. Reject expired work before extending. Delete private records at expiry using the same cleanup as manual deletion, even without another visit.
-- Check ownership before state, due time or provider dispatch. Missing and foreign references yield not_found. If a page has no question return not_found. Validate prepared criteria, page association and all spans before creating a challenge. A broken prepared question yields unavailable and no new challenge.
+- Check ownership before state, due time or provider dispatch. Missing and foreign references yield not_found. For read_page, save_bookmark and create_challenge, return not_found for an integer page outside 1 through total_pages. If a page has no question return not_found. Validate prepared criteria, page association and all spans before creating a challenge. A broken prepared question yields unavailable and no new challenge.
 - Enforce a single open challenge and a single schedule per session and stable question using transactional uniqueness. Serialize challenge creation, explicit review transition and grading for that key. Do not close a challenge while a live grading claim exists. Resolve duplicate creation by returning the existing challenge. For an owned due review_of matching the open challenge with latest result uncertain, return that same challenge with created=false and source flag intact before any closure. Otherwise follow [review transitions](data-contract.md#challenge-lifecycle) before deciding whether to create a successor.
 
 ## Atomic submission

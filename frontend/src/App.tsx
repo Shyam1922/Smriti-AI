@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Cloth } from './components/Cloth'
 import { Feedback, type FeedbackResult } from './components/Feedback'
+import { Reader, type BookPage } from './components/Reader'
+import { Recall } from './components/Recall'
 import type { IdeaStatus } from './lib/evidence'
 
 const swatches = [
@@ -12,7 +13,23 @@ const swatches = [
   { name: 'Border green', className: 'bg-edge' },
 ]
 
-type Sample = {
+type ReaderSample = {
+  name: string
+  title: string
+  pages: [BookPage, ...BookPage[]]
+  startPage: number
+  savedPage: number | null
+}
+
+type RecallSample = {
+  name: string
+  question: string
+  questionLanguage: string
+  sourceViewed: boolean
+  draft: string
+}
+
+type FeedbackSample = {
   name: string
   question: string
   questionLanguage: string
@@ -22,6 +39,53 @@ type Sample = {
   feedback: FeedbackResult
 }
 
+const seedQuestion = 'Why do seed banks control storage conditions and also test seeds?'
+const hindiQuestion = 'बीज बैंक बीजों को ठंडा क्यों रखते हैं और उनकी जाँच क्यों करते हैं?'
+
+const seedPageOne = 'Seed banks preserve different varieties of plants by storing their seeds for future use.'
+const seedPageTwo =
+  'A seed bank keeps seeds cool and dry to slow ageing. Staff periodically test whether the seeds still sprout. If too few sprout, staff grow a fresh crop to replace the stored seeds.'
+const hindiPageTwo = 'बीज बैंक बीजों को ठंडा और सूखा रखता है। कर्मचारी जाँचते हैं कि बीज अब भी उग सकते हैं।'
+
+const bookPage = (page: number, total_pages: number, language: string, text: string): BookPage => ({
+  page,
+  total_pages,
+  language,
+  text,
+  recall_available: page === 2,
+})
+
+const firstSample: ReaderSample = {
+  name: 'New reader',
+  title: 'The Science of Seeds',
+  pages: [bookPage(1, 2, 'en', seedPageOne), bookPage(2, 2, 'en', seedPageTwo)],
+  startPage: 1,
+  savedPage: null,
+}
+const readerSamples: ReaderSample[] = [
+  firstSample,
+  { ...firstSample, name: 'Saved place', startPage: 2, savedPage: 2 },
+  {
+    ...firstSample,
+    name: 'Long page',
+    pages: [
+      bookPage(1, 2, 'en', Array.from({ length: 6 }, () => `${seedPageOne} ${seedPageTwo}`).join('\n\n')),
+      bookPage(2, 2, 'en', seedPageTwo),
+    ],
+  },
+  {
+    name: 'Hindi book',
+    title: 'बीजों का विज्ञान',
+    pages: [
+      bookPage(1, 3, 'hi', 'बीज बैंक तरह-तरह के पौधों के बीज भविष्य के लिए संभालकर रखते हैं।'),
+      bookPage(2, 3, 'hi', hindiPageTwo),
+      bookPage(3, 3, 'hi', 'ज़रूरत पड़ने पर इन्हीं बीजों से नए पौधे उगाए जाते हैं।'),
+    ],
+    startPage: 2,
+    savedPage: 1,
+  },
+]
+
 const messages: Record<IdeaStatus, string> = {
   covered: 'You explained the sprouting test.',
   missing: 'Explain why staff also test the stored seeds.',
@@ -29,16 +93,15 @@ const messages: Record<IdeaStatus, string> = {
   uncertain: 'Please clarify what staff check.',
 }
 
-function seedSample(name: string, answer: string, first: IdeaStatus, second: IdeaStatus, secondEnd = 108): Sample {
+function seedSample(name: string, answer: string, first: IdeaStatus, second: IdeaStatus, secondEnd = 108): FeedbackSample {
   const complete = first === 'covered' && second === 'covered'
   const uncertain = first === 'uncertain' || second === 'uncertain'
   return {
     name,
-    question: 'Why do seed banks control storage conditions and also test seeds?',
+    question: seedQuestion,
     questionLanguage: 'en',
     answer,
-    pageText:
-      'A seed bank keeps seeds cool and dry to slow ageing. Staff periodically test whether the seeds still sprout. If too few sprout, staff grow a fresh crop to replace the stored seeds.',
+    pageText: seedPageTwo,
     pageLanguage: 'en',
     feedback: {
       language: 'en',
@@ -76,9 +139,21 @@ function seedSample(name: string, answer: string, first: IdeaStatus, second: Ide
 }
 
 const partialAnswer = 'Thandi aur dry jagah mein seeds zyada time tak chalenge.'
-const firstSample = seedSample('One remembered', partialAnswer, 'covered', 'missing')
-const samples: Sample[] = [
-  firstSample,
+const firstRecall: RecallSample = {
+  name: 'New question',
+  question: seedQuestion,
+  questionLanguage: 'en',
+  sourceViewed: false,
+  draft: '',
+}
+const recallSamples: RecallSample[] = [
+  firstRecall,
+  { ...firstRecall, name: 'After a reload', sourceViewed: true },
+  { ...firstRecall, name: 'Long answer', draft: `${partialAnswer} `.repeat(40).slice(0, 1990) },
+  { ...firstRecall, name: 'Hindi question', question: hindiQuestion, questionLanguage: 'hi' },
+]
+const feedbackSamples: FeedbackSample[] = [
+  seedSample('One remembered', partialAnswer, 'covered', 'missing'),
   seedSample(
     'All remembered',
     'Cool aur dry rakhne se ageing slow hoti hai, aur sprout test se pata chalta hai ki seeds abhi bhi ug sakte hain.',
@@ -95,11 +170,11 @@ const samples: Sample[] = [
   ),
   seedSample('Bad position', partialAnswer, 'covered', 'missing', 109),
   {
-    name: 'Hindi',
-    question: 'बीज बैंक बीजों को ठंडा क्यों रखते हैं और उनकी जाँच क्यों करते हैं?',
+    name: 'Hindi feedback',
+    question: hindiQuestion,
     questionLanguage: 'hi',
     answer: 'ठंडी और सूखी जगह में बीज ज़्यादा समय तक चलते हैं।',
-    pageText: 'बीज बैंक बीजों को ठंडा और सूखा रखता है। कर्मचारी जाँचते हैं कि बीज अब भी उग सकते हैं।',
+    pageText: hindiPageTwo,
     pageLanguage: 'hi',
     feedback: {
       language: 'hi',
@@ -124,10 +199,36 @@ const samples: Sample[] = [
   },
 ]
 
-/** Temporary style check. The reader screens replace this page. */
+const sampleGroups = [
+  { title: 'Reading screen', samples: readerSamples },
+  { title: 'Recall screen', samples: recallSamples },
+  { title: 'Feedback screen', samples: feedbackSamples },
+]
+
+function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (button: string) => void }) {
+  const [number, setNumber] = useState(sample.startPage)
+  const [savedPage, setSavedPage] = useState(sample.savedPage)
+
+  return (
+    <Reader
+      title={sample.title}
+      titleLanguage={sample.pages[0].language}
+      page={sample.pages[number - 1] ?? sample.pages[0]}
+      savedPage={savedPage}
+      onTurnPage={(next) => {
+        setNumber(next)
+        onPress('')
+      }}
+      onSavePlace={() => setSavedPage(number)}
+      onAnswer={() => onPress('Hide the page and answer')}
+    />
+  )
+}
+
+/** Temporary style check. The real app replaces this page. */
 export function App() {
-  const [covered, setCovered] = useState(false)
-  const [selected, setSelected] = useState(firstSample)
+  const [selected, setSelected] = useState<ReaderSample | RecallSample | FeedbackSample>(firstSample)
+  const [draft, setDraft] = useState('')
   const [pressed, setPressed] = useState('')
 
   return (
@@ -138,64 +239,64 @@ export function App() {
         </p>
         <h1 className="mt-2 text-xl font-medium">Block print style check</h1>
         <p className="text-soft">A temporary page with sample data. Nothing here checks a real answer.</p>
-        <fieldset className="mt-4">
-          <legend className="font-medium">Choose a sample result</legend>
-          <div className="mt-1 grid grid-cols-2 gap-x-3">
-            {samples.map((sample) => (
-              <label key={sample.name} className="flex min-h-11 cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="sample"
-                  checked={sample === selected}
-                  onChange={() => {
-                    setSelected(sample)
-                    setPressed('')
-                  }}
-                  className="accent-bottle size-5 shrink-0"
-                />
-                {sample.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {sampleGroups.map(({ title, samples }) => (
+          <fieldset key={title} className="mt-4">
+            <legend className="font-medium">{title}</legend>
+            <div className="mt-1 grid grid-cols-2 gap-x-3">
+              {samples.map((sample) => (
+                <label key={sample.name} className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="radio"
+                    name="sample"
+                    checked={sample === selected}
+                    onChange={() => {
+                      setSelected(sample)
+                      setDraft('draft' in sample ? sample.draft : '')
+                      setPressed('')
+                    }}
+                    className="accent-bottle size-5 shrink-0"
+                  />
+                  {sample.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
       </header>
 
-      <section aria-label="Feedback screen">
-        <Feedback
-          question={selected.question}
-          questionLanguage={selected.questionLanguage}
-          answer={selected.answer}
-          page={2}
-          pageText={selected.pageText}
-          pageLanguage={selected.pageLanguage}
-          feedback={selected.feedback}
-          onTryAgain={() => setPressed('Try again')}
-          onShowInBook={() => setPressed('Show in book')}
-        />
-        <p aria-live="polite" className="text-soft mt-3 min-h-6">
-          {pressed && `“${pressed}” works. The screen it opens isn’t built yet.`}
-        </p>
-      </section>
-
-      <section aria-labelledby="recall-cover" className="border-edge flex flex-col gap-4 border-t pt-8">
-        <h2 id="recall-cover" className="font-medium">
-          Page cover during recall
-        </h2>
-        {covered ? (
-          <Cloth height={192} label="Rest of the page is hidden" />
+      <section aria-label="Sample screen">
+        {'pages' in selected ? (
+          <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
+        ) : 'feedback' in selected ? (
+          <Feedback
+            question={selected.question}
+            questionLanguage={selected.questionLanguage}
+            answer={selected.answer}
+            page={2}
+            pageText={selected.pageText}
+            pageLanguage={selected.pageLanguage}
+            feedback={selected.feedback}
+            onTryAgain={() => setPressed('Try again')}
+            onShowInBook={() => setPressed('Show in book')}
+          />
         ) : (
-          <div className="font-book flex flex-col gap-4 text-xl leading-loose">
-            <p>Seeds stay dry in sealed jars.</p>
-            <p lang="hi">बीज सूखे डिब्बों में रखे जाते हैं।</p>
-          </div>
+          <Recall
+            key={selected.name}
+            question={selected.question}
+            questionLanguage={selected.questionLanguage}
+            answer={draft}
+            onAnswerChange={(answer) => {
+              setDraft(answer)
+              setPressed('')
+            }}
+            sourceViewed={selected.sourceViewed}
+            onCheck={() => setPressed('Check answer')}
+            onShowInBook={() => setPressed('Show in book')}
+          />
         )}
-        <button
-          type="button"
-          onClick={() => setCovered(!covered)}
-          className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white"
-        >
-          {covered ? 'Uncover the text' : 'Cover the text'}
-        </button>
+        <p aria-live="polite" className="text-soft mt-3 min-h-6">
+          {pressed && `“${pressed}” works. The next step isn’t connected yet.`}
+        </p>
       </section>
 
       <section aria-labelledby="colours">
