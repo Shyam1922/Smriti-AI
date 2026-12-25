@@ -1,0 +1,49 @@
+{
+  "method": "POST",
+  "path": "/api/v1/challenges",
+  "request": {
+    "book_id": "seed",
+    "page": 2,
+    "review_of": "q2"
+  },
+  "status": 200,
+  "response": {
+    "challenge_id": "q2",
+    "question": "Why do seed banks control storage conditions and also test seeds?",
+    "language": "en",
+    "source_viewed": true
+  },
+  "after": "uncertain-existing-review",
+  "now": "2026-12-25T10:15:00+05:30",
+  "expect": {
+    "additional_challenges": 0,
+    "additional_schedules": 0,
+    "next_review_at": "2026-12-25T10:12:00+05:30",
+    "due_now": true,
+    "if_correct_at": "2026-12-25T10:16:00+05:30",
+    "then_next_review_at": "2026-12-25T10:26:00+05:30",
+    "renews_session": true
+  },
+  "fixture": true,
+  "version": "v0.3",
+  "name": "uncertain-review-resumed",
+  "before": [
+    {
+      "method": "PUT",
+      "path": "/api/v1/challenges/q2/source-view",
+      "request": {
+        "source_viewed": true
+      },
+      "status": 200,
+      "response": {
+        "source_viewed": true
+      },
+      "request_headers": {
+        "X-Activity-ID": "act-uncertain-review-resumed-before"
+      }
+    }
+  ],
+  "request_headers": {
+    "X-Activity-ID": "act-uncertain-review-resumed"
+  }
+}

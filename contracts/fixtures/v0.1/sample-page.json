@@ -1,0 +1,16 @@
+{
+  "fixture": true,
+  "version": "v0.1",
+  "name": "sample-page",
+  "method": "GET",
+  "path": "/api/v1/books/seed/pages/2",
+  "request": null,
+  "status": 200,
+  "response": {
+    "book_id": "seed",
+    "page": 2,
+    "total_pages": 2,
+    "language": "en",
+    "text": "A seed bank keeps seeds cool and dry to slow ageing. Staff periodically test whether the seeds still sprout. If too few sprout, staff grow a fresh crop to replace the stored seeds."
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "method": "PUT",
+  "path": "/api/v1/sessions/current/consent",
+  "request": {
+    "text_assessment": false,
+    "speech": false
+  },
+  "status": 200,
+  "response": {
+    "text_assessment": false,
+    "speech": false
+  },
+  "after": "consent-granted",
+  "expect": {
+    "can_read": true,
+    "can_assess": false,
+    "can_use_speech": false
+  },
+  "fixture": true,
+  "version": "v0.2",
+  "name": "consent-withdrawn",
+  "before": [
+    {
+      "method": "PUT",
+      "path": "/api/v1/sessions/current/consent",
+      "request": {
+        "text_assessment": false,
+        "speech": true
+      },
+      "response": {
+        "text_assessment": false,
+        "speech": true
+      },
+      "status": 200
+    }
+  ]
+}

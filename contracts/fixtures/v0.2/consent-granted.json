@@ -1,0 +1,37 @@
+{
+  "method": "PUT",
+  "path": "/api/v1/sessions/current/consent",
+  "request": {
+    "text_assessment": true,
+    "speech": true
+  },
+  "status": 200,
+  "response": {
+    "text_assessment": true,
+    "speech": true
+  },
+  "after": "session-created",
+  "expect": {
+    "can_read": true,
+    "can_assess": true,
+    "can_use_speech": true
+  },
+  "fixture": true,
+  "version": "v0.2",
+  "name": "consent-granted",
+  "before": [
+    {
+      "method": "PUT",
+      "path": "/api/v1/sessions/current/consent",
+      "request": {
+        "text_assessment": true,
+        "speech": false
+      },
+      "response": {
+        "text_assessment": true,
+        "speech": false
+      },
+      "status": 200
+    }
+  ]
+}

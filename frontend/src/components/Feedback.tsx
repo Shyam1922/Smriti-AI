@@ -1,0 +1,139 @@
+import type { ReactNode } from 'react'
+import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
+import { Passage } from './Passage'
+
+export type FeedbackResult = {
+  /** Language of the messages and hint. */
+  language: string
+  result: 'complete' | 'partial' | 'uncertain'
+  ideas: (AssessedIdea & { message: string })[]
+  hint: string | null
+  retry_allowed: boolean
+}
+
+type FeedbackProps = {
+  question: string
+  questionLanguage: string
+  answer: string
+  page: number
+  pageText: string
+  pageLanguage: string
+  feedback: FeedbackResult
+  onTryAgain: () => void
+  onShowInBook: () => void
+}
+
+const statusLabels: Record<IdeaStatus, string> = {
+  covered: 'Remembered',
+  missing: 'Missing',
+  contradicted: 'Doesn’t match the book',
+  uncertain: 'Not clear yet',
+}
+
+/** Each status has its own shape, so meaning never depends on colour. */
+const statusIcons: Record<IdeaStatus, ReactNode> = {
+  covered: (
+    <>
+      <circle cx="12" cy="12" r="11" className="fill-bottle" stroke="none" />
+      <path d="m7 12.5 3.5 3.5 6.5-7" className="stroke-white" />
+    </>
+  ),
+  missing: <circle cx="12" cy="12" r="10" strokeDasharray="4 3.85" />,
+  contradicted: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8.5 8.5 7 7m0-7-7 7" />
+    </>
+  ),
+  uncertain: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 1.9m0 3.1v.1" />
+    </>
+  ),
+}
+
+function headline({ result, ideas }: FeedbackResult) {
+  if (result === 'complete') return 'You remembered every idea'
+  if (result === 'uncertain') return 'Part of your answer isn’t clear yet'
+  const remembered = ideas.filter((idea) => idea.status === 'covered').length
+  if (remembered === 0) return 'No ideas remembered yet'
+  return `You remembered ${remembered} of ${ideas.length} ideas`
+}
+
+export function Feedback({
+  question,
+  questionLanguage,
+  answer,
+  page,
+  pageText,
+  pageLanguage,
+  feedback,
+  onTryAgain,
+  onShowInBook,
+}: FeedbackProps) {
+  const { language, ideas, hint, retry_allowed } = feedback
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-2xl leading-snug font-medium">{headline(feedback)}</h2>
+        <p lang={questionLanguage} className="mt-3">
+          {question}
+        </p>
+        <p className="text-soft mt-3">Your answer</p>
+        <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
+      </div>
+
+      <Passage page={page} text={pageText} language={pageLanguage} ideas={ideas} />
+
+      <ul className="flex flex-col gap-4">
+        {ideas.map((idea) => (
+          <li key={idea.idea_id} className="flex gap-3">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="stroke-bottle size-6 shrink-0"
+            >
+              {statusIcons[idea.status]}
+            </svg>
+            <div>
+              <p className="font-medium">{statusLabels[idea.status]}</p>
+              <p lang={language}>{idea.message}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {hint !== null && (
+        <div className="bg-marigold rounded-lg px-4 py-3">
+          <p className="font-medium">Hint</p>
+          <p lang={language}>{hint}</p>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {retry_allowed && (
+          <button
+            type="button"
+            onClick={onTryAgain}
+            className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white"
+          >
+            Try again
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onShowInBook}
+          className="border-bottle min-h-12 cursor-pointer rounded-full border-2 px-6"
+        >
+          Show in book
+        </button>
+      </div>
+    </div>
+  )
+}

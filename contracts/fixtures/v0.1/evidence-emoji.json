@@ -1,0 +1,20 @@
+{
+  "fixture": true,
+  "version": "v0.1",
+  "name": "evidence-emoji",
+  "page": {
+    "book_id": "emoji",
+    "page": 2,
+    "total_pages": 2,
+    "language": "en",
+    "text": "🌱 Seeds stay cool."
+  },
+  "evidence": {
+    "page": 2,
+    "start": 2,
+    "end": 18,
+    "excerpt": "Seeds stay cool."
+  },
+  "expected_utf16_start": 3,
+  "expected_utf16_end": 19
+}

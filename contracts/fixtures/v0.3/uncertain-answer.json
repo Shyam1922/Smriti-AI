@@ -1,0 +1,60 @@
+{
+  "fixture": true,
+  "version": "v0.3",
+  "name": "uncertain-answer",
+  "method": "POST",
+  "path": "/api/v1/attempts",
+  "request": {
+    "challenge_id": "q1",
+    "client_request_id": "r5",
+    "answer": "Cold and dry slows ageing. Then they check something, I think.",
+    "source_viewed": false,
+    "feedback_language": "en"
+  },
+  "status": 200,
+  "response": {
+    "attempt_id": "a5",
+    "challenge_id": "q1",
+    "language": "en",
+    "result": "uncertain",
+    "ideas": [
+      {
+        "idea_id": "i1",
+        "status": "covered",
+        "message": "You explained how storage slows ageing.",
+        "evidence": {
+          "page": 2,
+          "start": 0,
+          "end": 52,
+          "excerpt": "A seed bank keeps seeds cool and dry to slow ageing."
+        }
+      },
+      {
+        "idea_id": "i2",
+        "status": "uncertain",
+        "message": "Please clarify what staff check.",
+        "evidence": {
+          "page": 2,
+          "start": 53,
+          "end": 108,
+          "excerpt": "Staff periodically test whether the seeds still sprout."
+        }
+      }
+    ],
+    "hint": "What did you mean by ‘something’?",
+    "retry_allowed": true,
+    "assessed_at": "2026-12-25T10:00:00+05:30",
+    "next_review_at": null
+  },
+  "now": "2026-12-25T10:00:00+05:30",
+  "after": "challenge",
+  "expect": {
+    "visible_ideas": [
+      "i1"
+    ],
+    "review_before": null
+  },
+  "request_headers": {
+    "X-Activity-ID": "r5"
+  }
+}

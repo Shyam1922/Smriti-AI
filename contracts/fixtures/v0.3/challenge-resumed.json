@@ -1,0 +1,43 @@
+{
+  "method": "POST",
+  "path": "/api/v1/challenges",
+  "request": {
+    "book_id": "seed",
+    "page": 2,
+    "review_of": null
+  },
+  "status": 200,
+  "response": {
+    "challenge_id": "q1",
+    "question": "Why do seed banks control storage conditions and also test seeds?",
+    "language": "en",
+    "source_viewed": true
+  },
+  "after": "partial-answer",
+  "before": [
+    {
+      "method": "PUT",
+      "path": "/api/v1/challenges/q1/source-view",
+      "request": {
+        "source_viewed": true
+      },
+      "status": 200,
+      "response": {
+        "source_viewed": true
+      },
+      "request_headers": {
+        "X-Activity-ID": "act-challenge-resumed-before"
+      }
+    }
+  ],
+  "expect": {
+    "additional_challenges": 0,
+    "additional_schedules": 0
+  },
+  "fixture": true,
+  "version": "v0.3",
+  "name": "challenge-resumed",
+  "request_headers": {
+    "X-Activity-ID": "act-challenge-resumed"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/api/v1/sessions",
+  "request": {},
+  "status": 201,
+  "response": {
+    "expires_at": "2027-01-08T09:57:00+05:30",
+    "consent": null,
+    "feedback_languages": [
+      "en"
+    ]
+  },
+  "now": "2026-12-25T09:57:00+05:30",
+  "expect": {
+    "effective_consent": {
+      "text_assessment": false,
+      "speech": false
+    },
+    "background_poll_extends": false,
+    "delete_at_expiry": true
+  },
+  "fixture": true,
+  "version": "v0.3",
+  "name": "session-created"
+}

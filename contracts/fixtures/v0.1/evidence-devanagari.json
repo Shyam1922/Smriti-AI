@@ -1,0 +1,20 @@
+{
+  "fixture": true,
+  "version": "v0.1",
+  "name": "evidence-devanagari",
+  "page": {
+    "book_id": "devanagari",
+    "page": 2,
+    "total_pages": 2,
+    "language": "hi",
+    "text": "बीज बैंक। बीज ठंडे रखे जाते हैं।"
+  },
+  "evidence": {
+    "page": 2,
+    "start": 10,
+    "end": 32,
+    "excerpt": "बीज ठंडे रखे जाते हैं।"
+  },
+  "expected_utf16_start": 10,
+  "expected_utf16_end": 32
+}

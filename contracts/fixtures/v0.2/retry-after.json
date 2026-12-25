@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "status": 429,
+      "response": {
+        "error": {
+          "code": "rate_limited",
+          "retryable": true,
+          "message": "Wait before trying again.",
+          "language": "en"
+        }
+      },
+      "headers": {
+        "Retry-After": "30"
+      },
+      "base": "partial-answer",
+      "expect": {
+        "reuse_body": true,
+        "automatic_retry": false
+      }
+    },
+    {
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "in_progress",
+          "retryable": true,
+          "message": "Wait for the current submission.",
+          "language": "en"
+        }
+      },
+      "headers": {
+        "Retry-After": "2"
+      },
+      "base": "partial-answer",
+      "expect": {
+        "reuse_body": true,
+        "automatic_retry": false
+      }
+    }
+  ],
+  "fixture": true,
+  "version": "v0.2",
+  "name": "retry-after"
+}

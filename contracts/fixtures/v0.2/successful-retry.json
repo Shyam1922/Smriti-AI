@@ -1,0 +1,57 @@
+{
+  "fixture": true,
+  "version": "v0.2",
+  "name": "successful-retry",
+  "method": "POST",
+  "path": "/api/v1/attempts",
+  "request": {
+    "challenge_id": "q1",
+    "client_request_id": "r2",
+    "answer": "Cool aur dry rakhne se ageing slow hoti hai, aur sprout test se pata chalta hai ki seeds abhi bhi ug sakte hain.",
+    "source_viewed": false
+  },
+  "status": 200,
+  "response": {
+    "attempt_id": "a2",
+    "challenge_id": "q1",
+    "language": "en",
+    "result": "complete",
+    "ideas": [
+      {
+        "idea_id": "i1",
+        "status": "covered",
+        "message": "You explained how storage slows ageing.",
+        "evidence": {
+          "page": 2,
+          "start": 0,
+          "end": 52,
+          "excerpt": "A seed bank keeps seeds cool and dry to slow ageing."
+        }
+      },
+      {
+        "idea_id": "i2",
+        "status": "covered",
+        "message": "You explained the sprouting test.",
+        "evidence": {
+          "page": 2,
+          "start": 53,
+          "end": 108,
+          "excerpt": "Staff periodically test whether the seeds still sprout."
+        }
+      }
+    ],
+    "hint": null,
+    "retry_allowed": false,
+    "assessed_at": "2026-12-25T10:02:00+05:30",
+    "next_review_at": "2026-12-26T10:02:00+05:30"
+  },
+  "now": "2026-12-25T10:02:00+05:30",
+  "after": "partial-answer",
+  "expect": {
+    "visible_ideas": [
+      "i1",
+      "i2"
+    ],
+    "review_before": "2026-12-25T10:10:00+05:30"
+  }
+}

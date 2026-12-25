@@ -1,0 +1,32 @@
+{
+  "fixture": true,
+  "version": "v0.3",
+  "name": "opening-returning",
+  "method": "GET",
+  "path": "/api/v1/reader/open",
+  "request": null,
+  "status": 200,
+  "response": {
+    "book": {
+      "book_id": "seed",
+      "title": "The Science of Seeds",
+      "language": "en",
+      "total_pages": 2
+    },
+    "bookmark": {
+      "book_id": "seed",
+      "page": 2
+    },
+    "due_reviews": [
+      {
+        "challenge_id": "q1",
+        "book_id": "seed",
+        "page": 2,
+        "due_at": "2026-12-25T10:12:00+05:30"
+      }
+    ],
+    "next_review_at": "2026-12-25T10:12:00+05:30",
+    "open_challenge": null
+  },
+  "now": "2026-12-25T10:13:00+05:30"
+}

@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/api/v1/books/seed/pages/1",
+  "request": null,
+  "status": 200,
+  "response": {
+    "book_id": "seed",
+    "page": 1,
+    "total_pages": 2,
+    "language": "en",
+    "text": "Seed banks preserve different varieties of plants by storing their seeds for future use.",
+    "recall_available": false
+  },
+  "after": "opening-new",
+  "fixture": true,
+  "version": "v0.2",
+  "name": "sample-page-one"
+}

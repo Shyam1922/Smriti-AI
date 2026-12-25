@@ -1,0 +1,36 @@
+{
+  "fixture": true,
+  "version": "v0.3",
+  "name": "opening-active-challenge",
+  "method": "GET",
+  "path": "/api/v1/reader/open",
+  "request": null,
+  "status": 200,
+  "response": {
+    "book": {
+      "book_id": "seed",
+      "title": "The Science of Seeds",
+      "language": "en",
+      "total_pages": 2
+    },
+    "bookmark": null,
+    "due_reviews": [],
+    "next_review_at": "2026-12-25T10:10:00+05:30",
+    "open_challenge": {
+      "challenge_id": "q1",
+      "question": "Why do seed banks control storage conditions and also test seeds?",
+      "language": "en",
+      "source_viewed": false,
+      "book_id": "seed",
+      "page": 2
+    }
+  },
+  "now": "2026-12-25T10:01:00+05:30",
+  "after": "partial-answer",
+  "expect": {
+    "passage_hidden": true,
+    "offer_resume": true,
+    "renews_session": false,
+    "additional_challenges": 0
+  }
+}

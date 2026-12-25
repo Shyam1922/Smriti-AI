@@ -1,0 +1,24 @@
+{
+  "page": {
+    "book_id": "devanagari",
+    "page": 2,
+    "total_pages": 2,
+    "language": "hi",
+    "text": "बीज बैंक। बीज ठंडे रखे जाते हैं।",
+    "recall_available": false
+  },
+  "evidence": {
+    "page": 2,
+    "start": 10,
+    "end": 11,
+    "excerpt": "ब"
+  },
+  "expect": {
+    "valid": false,
+    "reason": "end_inside_grapheme",
+    "visible_ideas": []
+  },
+  "fixture": true,
+  "version": "v0.2",
+  "name": "invalid-grapheme"
+}

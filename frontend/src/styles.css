@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+/* Block print palette and typefaces, recorded in CL-004.
+   Tailwind's default colours are removed so only these can be used. */
+@theme {
+  --color-*: initial;
+  --color-leaf: #edf4e8;
+  --color-bottle: #143f36;
+  --color-soft: #4c6b60;
+  --color-petal: #a8cdb4;
+  --color-marigold: #f4b12a;
+  --color-edge: #c3d6bf;
+  --color-white: #ffffff;
+
+  --font-book: 'Tiro Devanagari Hindi', serif;
+  --font-ui: 'Hind', sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-leaf);
+    color: var(--color-bottle);
+    font-family: var(--font-ui);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-bottle);
+    outline-offset: 3px;
+  }
+}

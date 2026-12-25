@@ -1,0 +1,19 @@
+{
+  "fixture": true,
+  "version": "v0.3",
+  "name": "transcript",
+  "method": "POST",
+  "path": "/api/v1/speech/transcribe",
+  "request": {
+    "audio": "[synthetic multipart placeholder]",
+    "media_type": "audio/webm;codecs=opus"
+  },
+  "status": 200,
+  "response": {
+    "text": "Thandi aur dry jagah mein seeds zyada time tak chalenge.",
+    "language": "hi-Latn"
+  },
+  "request_headers": {
+    "X-Activity-ID": "act-transcript"
+  }
+}

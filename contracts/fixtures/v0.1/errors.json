@@ -1,0 +1,226 @@
+{
+  "fixture": true,
+  "version": "v0.1",
+  "name": "errors",
+  "cases": [
+    {
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "forbidden_origin",
+          "retryable": false,
+          "message": "Use the application origin.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 400,
+      "response": {
+        "error": {
+          "code": "bad_json",
+          "retryable": false,
+          "message": "Check the request format.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "session_expired",
+          "retryable": false,
+          "message": "Start a fresh session.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "consent_required",
+          "retryable": false,
+          "message": "Choose whether to share this input.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "retryable": false,
+          "message": "This item is unavailable.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "request_conflict",
+          "retryable": false,
+          "message": "Use a new request ID for a changed answer.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "challenge_closed",
+          "retryable": false,
+          "message": "Open a new challenge.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "in_progress",
+          "retryable": true,
+          "message": "Wait for the current submission.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 413,
+      "response": {
+        "error": {
+          "code": "audio_too_large",
+          "retryable": false,
+          "message": "Record a shorter answer.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 415,
+      "response": {
+        "error": {
+          "code": "unsupported_media",
+          "retryable": false,
+          "message": "Try a supported format or type.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 422,
+      "response": {
+        "error": {
+          "code": "invalid_input",
+          "retryable": false,
+          "message": "Check the supplied fields.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 422,
+      "response": {
+        "error": {
+          "code": "silence",
+          "retryable": false,
+          "message": "Record again or type your answer.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 429,
+      "response": {
+        "error": {
+          "code": "rate_limited",
+          "retryable": true,
+          "message": "Wait before trying again.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 502,
+      "response": {
+        "error": {
+          "code": "invalid_evidence",
+          "retryable": false,
+          "message": "We could not verify the passage.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "retryable": true,
+          "message": "The service is temporarily unavailable.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 504,
+      "response": {
+        "error": {
+          "code": "speech_timeout",
+          "retryable": true,
+          "message": "Speech processing timed out.",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "status": 504,
+      "response": {
+        "error": {
+          "code": "assessment_timeout",
+          "retryable": true,
+          "message": "Your answer is still available. Try again.",
+          "language": "en"
+        }
+      }
+    }
+  ],
+  "client_only": [
+    {
+      "code": "microphone_denied",
+      "action": "offer_typing"
+    }
+  ],
+  "scenarios": [
+    {
+      "case": "duplicate",
+      "base": "partial-answer",
+      "repeat": "same request",
+      "expected_status": 200,
+      "expected_attempt_id": "a1",
+      "additional_writes": 0
+    },
+    {
+      "case": "changed",
+      "base": "partial-answer",
+      "override": {
+        "answer": "Changed answer"
+      },
+      "expected_status": 409,
+      "code": "request_conflict"
+    },
+    {
+      "case": "foreign",
+      "base": "partial-answer",
+      "session": "other",
+      "expected_status": 404,
+      "code": "not_found"
+    }
+  ]
+}

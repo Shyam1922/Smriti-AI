@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/api/v1/speech/synthesize",
+  "request": {
+    "attempt_id": "a1"
+  },
+  "status": 404,
+  "response": {
+    "error": {
+      "code": "not_found",
+      "retryable": false,
+      "message": "This item is unavailable.",
+      "language": "en"
+    }
+  },
+  "session": "other",
+  "after": "partial-answer",
+  "expect": {
+    "provider_calls": 0,
+    "additional_writes": 0
+  },
+  "fixture": true,
+  "version": "v0.3",
+  "name": "foreign-playback"
+}

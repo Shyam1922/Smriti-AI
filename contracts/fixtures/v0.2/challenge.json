@@ -1,0 +1,19 @@
+{
+  "fixture": true,
+  "version": "v0.2",
+  "name": "challenge",
+  "method": "POST",
+  "path": "/api/v1/challenges",
+  "request": {
+    "book_id": "seed",
+    "page": 2,
+    "review_of": null
+  },
+  "status": 201,
+  "response": {
+    "challenge_id": "q1",
+    "question": "Why do seed banks control storage conditions and also test seeds?",
+    "language": "en",
+    "source_viewed": false
+  }
+}
