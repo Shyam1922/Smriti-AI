@@ -17,7 +17,8 @@ const messages = {
   unsupported_media: 'We couldn’t use that recording. Record again, or type your answer.',
   invalid_input: 'We couldn’t use that. Check what you entered, then try again.',
   silence: 'We couldn’t hear anything. Record again, or type your answer.',
-  rate_limited: 'Too many tries at once. Wait a little, then try again.',
+  // For a short pause and for the daily limits, which can be the student's own or the whole app's.
+  rate_limited: 'Smriti has reached its limit for now, but you can keep reading.',
   internal_error: OUR_SIDE,
   unavailable: 'This isn’t available right now. Try again in a moment.',
   speech_timeout: 'The voice service took too long. Try again in a moment.',
@@ -36,6 +37,7 @@ export class ApiError extends Error {
   readonly retryable: boolean
   /** Seconds to wait before trying again, when the server gives a time. */
   readonly retryAfter: number | null
+  readonly receivedAt = new Date()
 
   constructor(code: ErrorCode, retryable: boolean, retryAfter: number | null = null) {
     super(messages[code])

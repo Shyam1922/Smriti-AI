@@ -90,4 +90,17 @@ describe('while an answer is checked', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/You can try again in 30 seconds\.$/)
   })
+
+  test('at a daily limit the message gives a time of day, and the answer stays', async () => {
+    const { startQuestion, write, checkAndAllow, server } = openFlow()
+    server.refuseOnce(ATTEMPTS, 'rate_limited', { 'Retry-After': '22787' })
+    await startQuestion()
+    await write('Cold')
+    await checkAndAllow()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Smriti has reached its limit for now, but you can keep reading\. You can try again (today|tomorrow) at \d+:\d\d [ap]m\.$/,
+    )
+    expect(answerBox()).toHaveValue('Cold')
+  })
 })

@@ -1,4 +1,5 @@
 import type { ApiError } from '../api/errors'
+import { waitLabel } from '../lib/reviewTime'
 
 export function WarningIcon() {
   return (
@@ -26,7 +27,6 @@ type StatusProps = {
 /** Says what the app is waiting for, or what went wrong. Each screen places it
  *  next to its buttons, where the student is already looking. */
 export function Status({ waiting, problem, action }: StatusProps) {
-  const seconds = problem?.retryAfter
   return (
     <div className="flex flex-col gap-3">
       {/* Always on the page, because screen readers miss a status that arrives with its text. */}
@@ -40,7 +40,7 @@ export function Status({ waiting, problem, action }: StatusProps) {
           <WarningIcon />
           <span>
             {problem.message}
-            {seconds && ` You can try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`}
+            {problem.retryAfter ? ` You can try again ${waitLabel(problem.retryAfter, problem.receivedAt)}.` : ''}
           </span>
         </p>
       )}
