@@ -73,7 +73,7 @@ Your answers are saved in a temporary database on your computer. It is deleted w
 
 ## Run it as one server
 
-[The container recipe](deploy/Dockerfile) builds the page and starts the server that shows it, so an online version needs only one address. Its steps were checked one by one, but the container itself has not been built yet. With [Docker](https://docs.docker.com/get-started/get-docker/), run these in the main `Smriti-AI` folder:
+[The container recipe](deploy/Dockerfile) builds the page and starts the server that shows it, so an online version needs only one address. To put it online, follow [the Railway steps](deploy/RAILWAY.md). The container was built and tested on 26 December 2026 with Sarvam switched off. A saved place was still there after the container was replaced. With [Docker](https://docs.docker.com/get-started/get-docker/), run these in the main `Smriti-AI` folder:
 
 ```sh
 docker build -f deploy/Dockerfile -t smriti .
