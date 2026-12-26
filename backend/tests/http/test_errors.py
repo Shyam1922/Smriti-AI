@@ -180,6 +180,19 @@ class TestActivityId:
         site.start()
         assert_error(site.send("GET", "/books/seed/pages/2", activity_id=activity_id), "invalid_input")
 
+    @pytest.mark.parametrize(("method", "path", "body"), ROUTES)
+    def test_every_route_refuses_it_before_doing_anything(self, site, method, path, body):
+        site.start_question()
+        before = len(site.services.calls)
+        response = site.send(method, path, body, "two words")
+        assert_error(response, "invalid_input")
+        assert len(site.services.calls) == before and "Set-Cookie" not in response.headers
+
+    @pytest.mark.parametrize("activity_id", [None, "act-1"])
+    def test_starting_and_deleting_accept_none_or_a_good_one(self, site, activity_id):
+        assert site.send("POST", "/sessions", {}, activity_id).status_code == 201
+        assert site.send("DELETE", "/sessions/current", activity_id=activity_id).status_code == 204
+
     @pytest.mark.parametrize("activity_id", ["a", "A-z_09" + "x" * 58])
     def test_a_good_one_reaches_the_service(self, site, activity_id):
         site.start()
@@ -199,11 +212,20 @@ class TestActivityId:
     [
         ("two", "invalid_input"), ("1.0", "invalid_input"), ("+1", "invalid_input"), ("%201", "invalid_input"),
         ("१", "invalid_input"), ("0", "not_found"), ("-1", "not_found"), ("3", "not_found"), ("9" * 5000, "not_found"),
+        ("-", "invalid_input"), ("", "not_found"), ("000", "not_found"), ("-02", "not_found"), ("-" + "9" * 5000, "not_found"),
     ],
 )
 def test_pages_that_do_not_exist(site, page, code):
     site.start()
     assert_error(site.send("GET", f"/books/seed/pages/{page}"), code)
+
+
+@pytest.mark.parametrize("page", ["02", "0000000002", "0" * 5000 + "2"])
+def test_zeros_before_a_page_number_change_nothing(site, page):
+    site.start()
+    response = site.send("GET", f"/books/seed/pages/{page}")
+    assert (response.status_code, response.json()) == (200, example("sample-page")["response"])
+    assert site.services.calls[-1] == ("read_page", "seed", 2)
 
 
 @pytest.mark.parametrize(

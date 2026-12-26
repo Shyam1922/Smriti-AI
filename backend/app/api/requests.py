@@ -73,9 +73,11 @@ def page_number(text: str) -> int:
     """A page in a path. Not a whole number is a mistake, and an impossible one doesn't exist."""
     if not _INTEGER.fullmatch(text):
         raise ServiceError("invalid_input")
-    if len(text) > 9:
+    digits = text.lstrip("-0")  # 02 is page 2
+    if len(digits) > 9:
         raise ServiceError("not_found")
-    return int(text)
+    number = int(digits or "0")
+    return -number if text.startswith("-") else number
 
 
 async def read_json[Body: Input](request: Request, model: type[Body]) -> Body:
@@ -98,6 +100,13 @@ def check_origin(request: Request) -> None:
     """Only our own pages may change anything. Browsers don't let a page fake its origin."""
     if request.method != "GET" and request.headers.get("Origin") not in request.app.state.allowed_origins:
         raise ServiceError("forbidden_origin")
+
+
+def check_activity_id(request: Request) -> None:
+    """The ID is optional, but a badly written one is refused on every route."""
+    activity_id = request.headers.get("X-Activity-ID")
+    if activity_id is not None and not _ACTIVITY_ID.fullmatch(activity_id):
+        raise ServiceError("invalid_input")
 
 
 def send(record: BaseModel, status: int = 200) -> Response:
@@ -132,8 +141,6 @@ class Call:
 
 async def _open_call(request: Request) -> AsyncIterator[Call]:
     activity_id = request.headers.get("X-Activity-ID")
-    if activity_id is not None and not _ACTIVITY_ID.fullmatch(activity_id):
-        raise ServiceError("invalid_input")
     async with request.app.state.open_services() as services:
         ctx = await services.sessions.resolve(request.cookies.get(COOKIE), activity_id)
         yield Call(request, services, ctx, activity_id)

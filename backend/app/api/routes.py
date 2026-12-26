@@ -11,6 +11,7 @@ from .requests import (
     NoInput,
     SourceViewInput,
     StudentCall,
+    check_activity_id,
     check_origin,
     page_number,
     read_json,
@@ -18,7 +19,7 @@ from .requests import (
     set_cookie,
 )
 
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin)])
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin), Depends(check_activity_id)])
 
 
 @router.post("/sessions")
