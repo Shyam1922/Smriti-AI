@@ -45,6 +45,7 @@ class Visit:
     now: int
     expires_at: int
     may_assess: bool
+    may_speak: bool
     renewed: bool = False
 
     def renew(self) -> None:
@@ -67,6 +68,24 @@ class Store:
     def __init__(self, path: Path, now: Callable[[], datetime]):
         self._path = path
         self._now = now
+        # Event-loop only. Each random receipt has a unique token. Never
+        # retain input recordings, and bound generated sound / text in RAM.
+        self._voice_replies: dict[tuple[str, str], object] = {}
+
+    def remember_voice(self, session: str, token: str, reply: object) -> None:
+        key = (session, token)
+        if len(self._voice_replies) >= 16:
+            self._voice_replies.pop(next(iter(self._voice_replies)))
+        self._voice_replies[key] = reply
+        asyncio.get_running_loop().call_later(60, self._voice_replies.pop, key, None)
+
+    def voice_reply(self, session: str, token: str) -> object | None:
+        return self._voice_replies.get((session, token))
+
+    def forget_voice(self, session: str, token: str | None = None) -> None:
+        for key in list(self._voice_replies):
+            if key[0] == session and (token is None or key[1] == token):
+                del self._voice_replies[key]
 
     async def run[T](self, work: Callable[[sqlite3.Connection, int], T], *, write: bool) -> T:
         def job() -> T:
@@ -86,12 +105,13 @@ class Store:
 
         def job(db: sqlite3.Connection, now: int) -> tuple[T, Visit]:
             row = db.execute(
-                "SELECT expires_at, text_assessment FROM sessions WHERE session_id = ? AND expires_at > ?",
+                "SELECT expires_at, text_assessment, speech FROM sessions WHERE session_id = ? AND expires_at > ?",
                 (ctx.session_id, now),
             ).fetchone()
             if row is None:
                 raise ServiceError("session_expired")
-            visit = Visit(db, ctx.session_id, ctx.activity_id, now, row["expires_at"], bool(row["text_assessment"]))
+            visit = Visit(db, ctx.session_id, ctx.activity_id, now, row["expires_at"],
+                          bool(row["text_assessment"]), bool(row["speech"]))
             return work(visit), visit
 
         result, visit = await self.run(job, write=write)

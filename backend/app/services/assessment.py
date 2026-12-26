@@ -7,9 +7,11 @@ from contextlib import suppress
 from datetime import timedelta
 
 import httpx
+from pydantic import SecretStr
 
 from ..core.errors import ServiceError
 from ..core.settings import ConfigurationError, load_sarvam_api_key
+from ..database.sample_book import matches_checker
 from ..integrations.sarvam.assessment import AssessmentError, assess_seed_answer
 from ..schemas.assessment import Assessment, SeedAnswer
 from ..schemas.records import Feedback, IdeaFeedback
@@ -18,6 +20,7 @@ from .evidence import verify
 from .reading import find_page
 from .sessions import FEEDBACK_LANGUAGES
 from .store import Context, Store, Visit, from_micros
+from .usage import reserve
 
 # Judges one answer within the given seconds. Tests use a made-up one.
 Checker = Callable[[SeedAnswer, float], Awaitable[Assessment]]
@@ -29,11 +32,11 @@ _SOON = timedelta(minutes=10) // timedelta(microseconds=1)
 _TOMORROW = timedelta(hours=24) // timedelta(microseconds=1)
 
 
-async def ask_sarvam(answer: SeedAnswer, seconds: float) -> Assessment:
+async def ask_sarvam(answer: SeedAnswer, seconds: float, *, key: SecretStr | None = None) -> Assessment:
     """Makes one paid request. It never tries again by itself."""
     return await assess_seed_answer(
         answer,
-        api_key=load_sarvam_api_key(),
+        api_key=key if key is not None else load_sarvam_api_key(),
         transport=httpx.AsyncHTTPTransport(retries=0),
         remaining_seconds=seconds,
     )
@@ -81,8 +84,28 @@ class AssessmentService:
             return Feedback.model_validate_json(saved)
         try:
             # Look again just before the answer leaves the app.
-            await self._store.visit(ctx, _require_permission, write=False)
-            judged = await self._ask(SeedAnswer(answer=answer), ctx.deadline - time.monotonic())
+            def authorize(visit: Visit) -> SecretStr | None:
+                _require_permission(visit)
+                question = find_challenge(visit, challenge_id)
+                if not matches_checker(visit.db, question["question_id"]):
+                    raise ServiceError("unavailable")
+                if ctx.deadline <= time.monotonic() or not visit.db.execute(
+                    "SELECT 1 FROM submissions WHERE session_id=? AND request_id=?"
+                    " AND claim_token=? AND claim_until>?",
+                    (visit.session_id, client_request_id, claim, visit.now),
+                ).fetchone():
+                    raise ServiceError("assessment_timeout")
+                if self._check is checking_is_off:
+                    raise ServiceError("unavailable")
+                try:
+                    key = load_sarvam_api_key() if self._check is ask_sarvam else None
+                except ConfigurationError:
+                    raise ServiceError("unavailable") from None
+                reserve(visit)
+                return key
+
+            key = await self._store.visit(ctx, authorize)
+            judged = await self._ask(SeedAnswer(answer=answer), ctx.deadline - time.monotonic(), key)
             return await self._store.visit(ctx, lambda visit: self._save(visit, client_request_id, claim, judged))
         except Exception:
             # If this fails too, the claim simply runs out.
@@ -90,8 +113,10 @@ class AssessmentService:
                 await self._store.run(lambda db, _: self._release(db, claim), write=True)
             raise
 
-    async def _ask(self, answer: SeedAnswer, seconds: float) -> Assessment:
+    async def _ask(self, answer: SeedAnswer, seconds: float, key: SecretStr | None) -> Assessment:
         try:
+            if key is not None:
+                return await ask_sarvam(answer, seconds, key=key)
             return await self._check(answer, seconds)
         except AssessmentError as error:
             raise ServiceError(error.code, error.retry_after) from None
@@ -161,6 +186,8 @@ class AssessmentService:
         challenge = find_challenge(visit, submission["challenge_id"])
         question_id = challenge["question_id"]
         page = find_page(visit.db, challenge["book_id"], challenge["page"])
+        if not matches_checker(visit.db, question_id):
+            raise ServiceError("unavailable")
         required = required_ideas(visit.db, question_id)
         judgments = {idea.idea_id: idea for idea in judged.ideas}
         if len(judged.ideas) != len(required) or judgments.keys() != {idea.idea_id for idea in required}:

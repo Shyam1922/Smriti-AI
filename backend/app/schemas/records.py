@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .assessment import Status
 
@@ -75,6 +75,11 @@ class Opening(ReviewSummary):
 
 class SourceView(Record):
     source_viewed: Literal[True] = True
+
+
+class Transcript(Record):
+    text: str = Field(repr=False, min_length=1, max_length=2000)
+    language: str
 
 
 class Evidence(Record):

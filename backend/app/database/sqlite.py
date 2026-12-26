@@ -9,7 +9,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 _APP_ID = 0x534D5254  # SMRT
-_MIGRATIONS = (Path(__file__).resolve().parents[2] / "migrations" / "001_initial.sql",)
+_DIRECTORY = Path(__file__).resolve().parents[2] / "migrations"
+_MIGRATIONS = (_DIRECTORY / "001_initial.sql", _DIRECTORY / "002_usage.sql", _DIRECTORY / "003_voice_requests.sql")
 
 
 class SchemaError(RuntimeError):

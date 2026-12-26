@@ -2,6 +2,7 @@
 import unicodedata
 from dataclasses import dataclass
 
+from ..database.sample_book import BOOK_ID, owns_excerpt
 from ..schemas.records import Evidence, Page
 
 
@@ -28,6 +29,9 @@ def _between_words(text: str, position: int) -> bool:
 
 def _locate(page: Page, idea: RequiredIdea) -> Evidence | None:
     text, start, end = page.text, idea.start, idea.end
+    # A correct location alone cannot tie the sentence to the judged idea.
+    if page.book_id == BOOK_ID and not owns_excerpt(idea.idea_id, idea.excerpt):
+        return None
     if not 0 <= start < end <= len(text) or text[start:end] != idea.excerpt:
         return None
     if not _between_words(text, start) or not _between_words(text, end):

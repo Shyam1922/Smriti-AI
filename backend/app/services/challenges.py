@@ -4,6 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from ..core.errors import ServiceError
+from ..database.sample_book import matches_checker
 from ..schemas.records import Challenge, SourceView
 from .evidence import RequiredIdea, verify
 from .reading import find_page
@@ -83,7 +84,7 @@ class ChallengeService:
             created = current is None
             if created:
                 evidence = verify(found, required_ideas(visit.db, question_id))
-                if not evidence or None in evidence:
+                if not matches_checker(visit.db, question_id) or not evidence or None in evidence:
                     raise ServiceError("unavailable")  # the prepared question is broken
                 visit.db.execute(
                     "INSERT INTO challenges (challenge_id, session_id, question_id, review_of) VALUES (?, ?, ?, ?)",

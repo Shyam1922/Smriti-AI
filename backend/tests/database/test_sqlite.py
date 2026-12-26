@@ -19,7 +19,7 @@ def path(tmp_path):
 
 def test_empty_schema_idempotent_and_durable(path):
     with transaction(path, write=True) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert db.execute("SELECT count(*) FROM books").fetchone()[0] == 0
         db.execute("INSERT INTO books VALUES (?, ?, ?, ?)", ("b", "Reader's book", "en", 2))
     with pytest.raises(sqlite3.ProgrammingError):
@@ -52,7 +52,7 @@ def test_refuses_other_database(tmp_path):
 
 def test_refuses_newer_version(path):
     with closing(sqlite3.connect(path)) as db:
-        db.execute("PRAGMA user_version = 2")
+        db.execute("PRAGMA user_version = 4")
     with pytest.raises(SchemaError):
         migrate(path)
     with pytest.raises(SchemaError), transaction(path):
@@ -68,8 +68,42 @@ def test_failed_upgrade_rolls_back_schema_and_version(path, monkeypatch, broken)
         with pytest.raises((SchemaError, sqlite3.OperationalError)):
             migrate(path)
     with transaction(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='temporary_change'").fetchone()
+
+
+def test_existing_sessions_survive_usage_upgrade(tmp_path, monkeypatch):
+    file = tmp_path / "previous.sqlite"
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite, "_MIGRATIONS", sqlite._MIGRATIONS[:1])
+        migrate(file)
+        with transaction(file, write=True) as db:
+            db.execute("INSERT INTO sessions VALUES ('student',x'01',1,99,0,1)")
+    migrate(file)
+    migrate(file)
+    with transaction(file) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert tuple(db.execute("SELECT session_id, speech FROM sessions").fetchone()) == ("student", 1)
+        assert not db.execute("SELECT * FROM session_usage").fetchone()
+        assert not db.execute("SELECT * FROM app_usage").fetchone()
+
+
+def test_voice_upgrade_keeps_usage(tmp_path, monkeypatch):
+    file = tmp_path / "usage.sqlite"
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite, "_MIGRATIONS", sqlite._MIGRATIONS[:2])
+        migrate(file)
+        with transaction(file, write=True) as db:
+            db.execute("INSERT INTO sessions VALUES ('s',x'01',1,99,1,1)")
+            db.execute("INSERT INTO session_usage VALUES ('s',5,7)")
+            db.execute("INSERT INTO app_usage VALUES (1,5,9)")
+    migrate(file)
+    migrate(file)
+    with transaction(file) as db:
+        assert db.execute("SELECT requests FROM session_usage").fetchone()[0] == 7
+        assert db.execute("SELECT requests FROM app_usage").fetchone()[0] == 9
+        assert not db.execute("SELECT * FROM voice_requests").fetchone()
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
 def test_concurrent_first_open(tmp_path):

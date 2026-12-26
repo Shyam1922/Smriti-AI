@@ -1,4 +1,5 @@
 """Puts the original sample book and its question into the database."""
+import sqlite3
 from pathlib import Path
 
 from .sqlite import transaction
@@ -25,6 +26,28 @@ _IDEAS = (
         "Staff periodically test whether the seeds still sprout.",
     ),
 )
+
+
+def owns_excerpt(idea_id: str, excerpt: str) -> bool:
+    """An exact match elsewhere on the page is not evidence for this idea."""
+    return any(key == idea_id and sentence == excerpt for key, _, sentence in _IDEAS)
+
+
+def matches_checker(db: sqlite3.Connection, question_id: str) -> bool:
+    """The current checker only knows this edition, question and pair of criteria.
+
+    Check provenance independently from offsets: a later highlighting error
+    can still produce valid written feedback.
+    """
+    question = db.execute(
+        "SELECT book_id, page, question FROM questions WHERE question_id=?", (question_id,)
+    ).fetchone()
+    if not question or tuple(question) != (BOOK_ID, _QUESTION_PAGE, _QUESTION):
+        return False
+    rows = db.execute(
+        "SELECT idea_id, criterion FROM required_ideas WHERE question_id=?", (question_id,)
+    )
+    return dict(rows) == {idea: criterion for idea, criterion, _ in _IDEAS}
 
 
 def add_sample_book(path: Path) -> None:

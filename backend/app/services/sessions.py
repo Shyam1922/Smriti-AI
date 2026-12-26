@@ -42,10 +42,11 @@ def _consent(row: sqlite3.Row) -> Consent | None:
     return Consent(text_assessment=row["text_assessment"], speech=row["speech"])
 
 
-def _delete(db: sqlite3.Connection, where: str, value: bytes | int) -> None:
+def _delete(db: sqlite3.Connection, where: str, value: bytes | int) -> list[str]:
     """The database also removes everything that belongs to the session."""
     db.execute("PRAGMA secure_delete = ON")  # overwrite the old data in the file too
-    db.execute(f"DELETE FROM sessions WHERE {where}", (value,))
+    rows = db.execute(f"DELETE FROM sessions WHERE {where} RETURNING session_id", (value,))
+    return [row[0] for row in rows]
 
 
 class SessionService:
@@ -91,12 +92,18 @@ class SessionService:
             return Consent(text_assessment=text_assessment, speech=speech)
 
         ctx.consent = await self._store.visit(ctx, work)
+        if not speech:
+            self._store.forget_voice(ctx.session_id)
         return ctx.consent
 
     async def delete_session(self, cookie: str | None) -> None:
         if cookie:
-            await self._store.run(lambda db, _: _delete(db, "token_digest = ?", _digest(cookie)), write=True)
+            deleted = await self._store.run(lambda db, _: _delete(db, "token_digest = ?", _digest(cookie)), write=True)
+            for session in deleted:
+                self._store.forget_voice(session)
 
     async def delete_expired(self) -> None:
         """Run this regularly, because most students won't come back after their session ends."""
-        await self._store.run(lambda db, now: _delete(db, "expires_at <= ?", now), write=True)
+        deleted = await self._store.run(lambda db, now: _delete(db, "expires_at <= ?", now), write=True)
+        for session in deleted:
+            self._store.forget_voice(session)
