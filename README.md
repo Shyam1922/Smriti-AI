@@ -8,17 +8,18 @@ Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Book
 
 ## Status on 26 December 2026
 
-You can try the reading flow with sample data. The app does not check real answers yet and sends nothing to Sarvam. The answer checker is separate for now. It has graded [one made-up Hinglish answer](#the-answer-checker) with Sarvam 105B.
+You can try Smriti on your computer in two ways: a [quick demo with sample data](#run-the-browser-demo), or the [real server and database](#run-it-with-the-real-server) with a made-up answer checker. Neither sends anything to Sarvam. The Sarvam checker is connected to the server but switched off for now. By itself, it has graded [one made-up Hinglish answer](#the-answer-checker) with Sarvam 105B.
 
 | Part | State |
 |---|---|
-| Read a page, hide it, answer, see feedback, try again | Works with sample data |
-| Coming back to an open question, a due review or your saved page | Works with sample data |
-| Client for the planned API | The reading flow uses it for every step. Until the backend server exists, the development server replies with example responses |
+| Read a page, hide it, answer, see feedback, try again | Works |
+| Coming back to an open question, a due review or your saved page | Works |
+| Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
+| Deleting your data | Works on the server. The app has no button for it yet |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
-| Checking answers with Sarvam 105B | Built for the sample question and tried once. Not connected to the app yet |
-| Backend server and saved reviews | Not built yet |
+| Checking answers with Sarvam 105B | Built for the sample question and tried once by itself. Connected to the server but switched off, and not tried through the whole app yet |
 | Answering by voice and hearing feedback | Not built yet |
+| Online version | Not ready yet |
 
 ## How it works
 
@@ -47,12 +48,33 @@ To see what a returning student sees, reload the page with a question open. Afte
 
 If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
 
+## Run it with the real server
+
+This uses the real server and database. Only the answer checker is made up: it looks for words such as "ageing" and "sprout" and doesn't understand your answer. You don't need an API key.
+
+You also need [uv](https://docs.astral.sh/uv/), which sets up Python 3.13 or later. Do the steps above first, then stop `npm run dev`. In the main `Smriti-AI` folder, start the server:
+
+```sh
+uv run --project backend --locked python -m backend.tests.http.sample_server
+```
+
+In a second terminal, in the `frontend` folder:
+
+```sh
+npm run dev:backend
+```
+
+Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout."
+
+Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C.
+
 ## The answer checker
 
-The `backend` folder has the code that checks an answer with Sarvam 105B. The browser demo doesn't use it yet.
+The `backend` folder has the code that checks an answer with Sarvam 105B.
 
 - [The Sarvam request](backend/app/integrations/sarvam/assessment.py) sends the answer and checks the reply.
 - [The grading code](backend/app/intelligence) holds the instructions for the model, decides the result and chooses the feedback and hint.
+- [The app's server](backend/app/main.py) is connected to it, but only uses it when the setting `SMRITI_LIVE_CHECKS` is `1`. An API key alone doesn't switch it on, because each check can use credits.
 
 It ran once with Sarvam, on 26 December 2026:
 
@@ -71,15 +93,15 @@ It ran once with Sarvam, on 26 December 2026:
 
 This is a single run, so it doesn't show how accurate or fast the checker is in general.
 
-### Test it without calling Sarvam
+### Test the backend without calling Sarvam
 
-You need [uv](https://docs.astral.sh/uv/), which also sets up Python 3.13 or later. Run this in the main `Smriti-AI` folder:
+This also needs [uv](https://docs.astral.sh/uv/). Run it in the main `Smriti-AI` folder:
 
 ```sh
 uv run --project backend --locked python -m pytest backend/tests
 ```
 
-The first run downloads the packages it needs. The 93 tests use made-up replies, so they need no API key and use no credits.
+The first run downloads the packages it needs. The 417 tests cover the server, the database and the answer checker. They use made-up replies, so they need no API key and use no credits.
 
 ### Run the example with Sarvam (paid)
 
@@ -88,7 +110,7 @@ The first run downloads the packages it needs. The 93 tests use made-up replies,
 - **Limits:** [the script](evals/live_seed_assessment.py) sends one request and never retries by itself. It stops waiting after 20 seconds, and the reply can be at most 256 tokens.
 - **What is sent:** the made-up answer above, the question, two sentences from the sample page, what counts as correct for each of the two ideas, the grading instructions and the required reply format. Nothing you type is sent.
 - **Privacy:** check the data retention setting in your Sarvam account first.
-- **API key:** put your key in an environment variable called `SARVAM_API_KEY`. Never save it in this repository or in frontend settings. The app doesn't read `.env` files.
+- **API key:** put your key in an environment variable called `SARVAM_API_KEY`. Never save it in this repository or in frontend settings. Smriti doesn't read `.env` files.
 
 Run this in the main `Smriti-AI` folder:
 
@@ -117,7 +139,7 @@ npm test
 npm run build
 ```
 
-The built version needs the backend, so use `npm run dev` to try the app for now.
+The built version isn't connected to the server yet, so use the commands above to try the app.
 
 ## What is in this repository
 
@@ -125,17 +147,22 @@ The built version needs the backend, so use `npm run dev` to try the app for now
 |---|---|
 | [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
 | [frontend/src/lib](frontend/src/lib) | The rules for what the cloth covers and how review times are shown |
-| [frontend/src/api](frontend/src/api) | The client for the planned API |
-| [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses during development |
-| [backend/app](backend/app) | The answer checker: the request to Sarvam 105B, the checks on its reply and the feedback |
+| [frontend/src/api](frontend/src/api) | The code that talks to the server |
+| [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses for the browser demo |
+| [backend/app/api](backend/app/api) | The web routes. They check each request before anything else happens |
+| [backend/app/services](backend/app/services) | Sessions, reading, questions, feedback and review times |
+| [backend/app/database](backend/app/database) and [backend/migrations](backend/migrations) | The SQLite database, its tables and the sample book |
+| [backend/app/integrations](backend/app/integrations) and [backend/app/intelligence](backend/app/intelligence) | The answer checker: the request to Sarvam 105B, the checks on its reply and the feedback |
 | [backend/tests](backend/tests) | Backend tests, which never call Sarvam |
 | [evals](evals) | A script that sends one sample answer to Sarvam 105B. It needs an API key, and each run can use paid credits |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |
 
-The frontend uses React, TypeScript, Vite and Tailwind CSS.
+The frontend uses React, TypeScript, Vite and Tailwind CSS. The backend uses Python, FastAPI and SQLite.
 
 ## Built with care for readers
 
 - The hidden page is removed from the screen's code while you answer, so a screen reader can't read it out either.
 - If the app can't be sure where an idea is on the page, it keeps the whole page covered.
 - The reading flow works with a keyboard, and results are never shown by colour alone.
+- An answer goes to the checker only after the student allows it.
+- Deleting a student's data on the server also removes their answers from the database file.
