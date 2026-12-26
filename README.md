@@ -8,7 +8,7 @@ Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Book
 
 ## Status on 26 December 2026
 
-You can try Smriti on your computer in two ways: a [quick demo with sample data](#run-the-browser-demo), or the [real server and database](#run-it-with-the-real-server) with a made-up answer checker. Neither sends anything to Sarvam. The Sarvam checker and Sarvam's speech models are connected to the server but switched off by default. By itself, the checker has graded [one made-up Hinglish answer](#the-answer-checker) with Sarvam 105B.
+You can try Smriti on your computer in two ways: a [quick demo with sample data](#run-the-browser-demo), or the [real server and database](#run-it-with-the-real-server) with a made-up answer checker. Neither sends anything to Sarvam. With Sarvam switched on, the whole app has worked [once with a made-up spoken answer](#tested-with-sarvam). Sarvam is switched off by default, because each request can use credits.
 
 | Part | State |
 |---|---|
@@ -17,8 +17,8 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 | Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
 | Deleting your data | Works. Press **Your data** at the top of any screen |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
-| Checking answers with Sarvam 105B | Built for the sample question and tried once by itself. Connected to the server but switched off, and not tried through the whole app yet |
-| Answering by voice and hearing feedback | Built and tested with made-up replies. Connected to Sarvam's speech models but switched off, and not tried with Sarvam yet |
+| Checking answers with Sarvam 105B | Works for the sample question. Tried with Sarvam twice, once through the whole app. Off by default |
+| Answering by voice and hearing feedback | Works. Tried with Sarvam once, in English with a computer voice. Real voices and Hinglish speech are not tested yet. Off by default |
 | Daily limits on Sarvam requests | Work. 20 for each student session and 200 for the whole app, unless you change them |
 | Online version | Not online yet. [One server](#run-it-as-one-server) can show the built app and answer its requests |
 
@@ -102,6 +102,20 @@ How requests are counted:
 
 Run only one copy of the container, because the database is a single file. Online, the address must start with `https://`, or browsers refuse the microphone and the cookie that remembers the student.
 
+## Tested with Sarvam
+
+On 26 December 2026, a made-up answer went through the whole app with real Sarvam models. A computer voice said "Cold and dry storage slows ageing." There were three requests, and all of them worked the first time.
+
+| Step | Sarvam model | Result | Time |
+|---|---|---|---|
+| Turn speech into text | Saaras v4 | "Cold and dry storage slows aging." Every word was right, with a different spelling of "ageing" | 0.66 seconds |
+| Check the answer | Sarvam 105B | Storage is covered. Testing the seeds is missing. Smriti showed 1 of 2 ideas and a hint | 0.58 seconds |
+| Read the feedback aloud | Bulbul v3 | 6.9 seconds of sound, which played in the app | 2.36 seconds |
+
+The estimated cost was ₹0.44 before tax, at [Sarvam's listed prices](https://docs.sarvam.ai/api-reference-docs/getting-started/pricing) that day. Reading aloud was ₹0.41 of that. The actual charge was not checked.
+
+This was one short sentence in clear English, so it doesn't show how well Smriti understands real students, Hindi or Hinglish speech, or noisy places.
+
 ## The answer checker
 
 The `backend` folder has the code that checks an answer with Sarvam 105B.
@@ -110,7 +124,7 @@ The `backend` folder has the code that checks an answer with Sarvam 105B.
 - [The grading code](backend/app/intelligence) holds the instructions for the model, decides the result and chooses the feedback and hint.
 - [The app's server](backend/app/main.py) is connected to it, but only uses it when the setting `SMRITI_LIVE_CHECKS` is `1`. An API key alone doesn't switch it on, because each check can use credits.
 
-It ran once with Sarvam, on 26 December 2026:
+Before that, the checker ran once by itself with a typed Hinglish answer, also on 26 December 2026:
 
 - **Question:** Why do seed banks control storage conditions and also test seeds?
 - **Made-up answer:** Seeds ko thandi aur sukhi jagah par rakhte hain taaki woh jaldi kharab na hon.
