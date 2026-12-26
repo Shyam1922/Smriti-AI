@@ -66,7 +66,7 @@ export function Recall({
 
   return (
     <div className="flex flex-col gap-6">
-      <Cloth height={192} label="The page is hidden while you answer" />
+      <Cloth height={128} label="The page is hidden while you answer" />
 
       <h2 lang={questionLanguage} tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
         {question}

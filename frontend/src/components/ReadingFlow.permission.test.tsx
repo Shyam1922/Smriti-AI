@@ -33,7 +33,7 @@ describe('permission', () => {
     const after = reload()
     await after.press('Continue the question')
     await screen.findByText(/You chose not to have your answers checked/)
-    await after.write('Cold again')
+    await after.write(' again')
     await after.checkAndAllow()
     await heading(ONE_OF_TWO)
     expect(after.attempts()).toMatchObject([{ answer: 'Cold again' }])

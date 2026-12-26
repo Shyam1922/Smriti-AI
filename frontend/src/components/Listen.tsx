@@ -30,8 +30,15 @@ export function Listen({ sound, startAtOnce, onListen }: Listening) {
   }, [sound, startAtOnce])
 
   if (sound) {
-    // oxlint-disable-next-line jsx-a11y/media-has-caption -- these words are written on the same screen
-    return <audio ref={player} controls aria-label="Feedback read aloud" className="w-full" />
+    return (
+      // oxlint-disable-next-line jsx-a11y/media-has-caption -- these words are written on the same screen
+      <audio
+        ref={player}
+        controls
+        aria-label="Feedback read aloud"
+        className="border-bottle w-full rounded-full border-2"
+      />
+    )
   }
   return (
     <button

@@ -98,7 +98,7 @@ test('after every idea is remembered, the next question starts fresh', async () 
   await heading(ALL)
 
   // The question is finished, so opening the book no longer counts as help.
-  await press('Show in book')
+  await press('Back to the book')
   await screen.findByText(PAGE_TWO)
   expect(server.sentTo(MARKER)).toEqual([])
 

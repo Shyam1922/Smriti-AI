@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { ApiError } from '../api/errors'
 import type { Book, Consent, DueReview, Feedback as Result, Opening, Page } from '../api/types'
+import { keepDraft, keptDraft } from '../lib/draft'
 import { Feedback } from './Feedback'
 import { Header } from './Header'
 import { Permission } from './Permission'
@@ -95,7 +96,7 @@ export function ReadingFlow({ notice }: ReadingFlowProps) {
   }
 
   return (
-    <div ref={top} className="flex flex-col gap-6">
+    <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
       {content}
     </div>
   )
@@ -164,7 +165,7 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
   const [review, setReview] = useState(opened.review)
   const [question, setQuestion] = useState(opened.question)
   // These two belong to the question and are cleared only when a new one arrives.
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState(() => (opened.question ? keptDraft(opened.question.challenge_id) : ''))
   const [result, setResult] = useState<Result | null>(null)
   /** What the student pressed before permission was asked for. It goes on by itself once allowed. */
   const [askedFor, setAskedFor] = useState<'check' | 'listen' | null>(null)
@@ -227,6 +228,9 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
   }
 
   const isFinished = result !== null && !result.retry_allowed
+  const unfinishedQuestion = isFinished ? null : (question?.challenge_id ?? null)
+  useEffect(() => keepDraft(unfinishedQuestion, answer), [unfinishedQuestion, answer])
+
   /** The page that may only be opened after saving that the student looked. */
   const hiddenPage = question && !question.source_viewed && !isFinished ? question.page : null
 
@@ -351,6 +355,7 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
   const deleteData = () =>
     act('delete', 'Deleting your data…', async () => {
       await api.deleteSession()
+      keepDraft(null, '')
       onDeleted()
     })
 
@@ -467,9 +472,9 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
 
   const isDataScreen = view.screen === 'data' || view.screen === 'delete'
   return (
-    <>
+    <div data-busy={waiting ? true : undefined} className="contents">
       <Header notice={notice} onYourData={isDataScreen ? undefined : showData} />
       {showScreen()}
-    </>
+    </div>
   )
 }

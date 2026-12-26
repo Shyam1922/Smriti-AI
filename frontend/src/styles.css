@@ -25,6 +25,11 @@
 }
 
 @layer base {
+  html {
+    /* Keeps the page from jumping sideways when one screen scrolls and the next doesn't. */
+    scrollbar-gutter: stable;
+  }
+
   body {
     background: var(--color-leaf);
     color: var(--color-bottle);
@@ -34,5 +39,16 @@
   :focus-visible {
     outline: 3px solid var(--color-bottle);
     outline-offset: 3px;
+  }
+
+  /* While the app waits, other presses do nothing. After a moment the buttons show it. */
+  [data-busy] button {
+    cursor: default;
+    opacity: 0.6;
+    transition: opacity 0s 0.4s;
+  }
+
+  audio::-webkit-media-controls-enclosure {
+    background: var(--color-leaf);
   }
 }

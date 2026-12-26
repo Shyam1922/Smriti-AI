@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { expect, test, vi } from 'vitest'
 import type { Evidence, IdeaStatus } from '../lib/evidence'
 import { Feedback, type FeedbackResult } from './Feedback'
@@ -23,13 +24,13 @@ function sample(second: IdeaStatus, changes: Partial<FeedbackResult> = {}): Feed
   }
 }
 
-function show(feedback: FeedbackResult, questionLanguage = 'en') {
+function show(feedback: FeedbackResult, more: Partial<ComponentProps<typeof Feedback>> = {}) {
   const onTryAgain = vi.fn<() => void>()
   const onShowInBook = vi.fn<() => void>()
   const view = render(
     <Feedback
       question="Why do seed banks test seeds?"
-      questionLanguage={questionLanguage}
+      questionLanguage="en"
       answer="Cold keeps them fresh."
       page={1}
       pageText={pageText}
@@ -37,6 +38,7 @@ function show(feedback: FeedbackResult, questionLanguage = 'en') {
       feedback={feedback}
       onTryAgain={onTryAgain}
       onShowInBook={onShowInBook}
+      {...more}
     />,
   )
   return { ...view, onTryAgain, onShowInBook }
@@ -74,12 +76,25 @@ test('each button does its own job', async () => {
   expect(onShowInBook).toHaveBeenCalledOnce()
 })
 
-test('a complete answer has no hint and no retry, but the book stays available', () => {
-  show(sample('covered'))
+test('waiting and problems are shown between listening and the next steps, not below every button', () => {
+  show(sample('missing'), {
+    listening: { sound: null, startAtOnce: false, onListen: () => undefined },
+    status: <p>Getting the sound…</p>,
+  })
+
+  const inOrder = ['Listen to the feedback', 'Getting the sound…', 'Try again', 'Show in book']
+  const shown = screen.getAllByText((text) => inOrder.includes(text)).map((element) => element.textContent)
+  expect(shown).toEqual(inOrder)
+})
+
+test('a complete answer has no hint and no retry, and leads back to the book', async () => {
+  const { onShowInBook } = show(sample('covered'))
 
   expect(screen.queryByText('Hint')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Show in book' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Show in book' })).not.toBeInTheDocument()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Back to the book' }))
+  expect(onShowInBook).toHaveBeenCalledOnce()
 })
 
 test('a bad position covers the page but keeps all the written feedback', () => {
@@ -103,7 +118,7 @@ test('nothing remembered is said plainly', () => {
 })
 
 test('question, messages and hint carry their own language, labels do not', () => {
-  show(sample('missing', { language: 'hi' }), 'bn')
+  show(sample('missing', { language: 'hi' }), { questionLanguage: 'bn' })
 
   expect(screen.getByText('Why do seed banks test seeds?')).toHaveAttribute('lang', 'bn')
   expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'hi')

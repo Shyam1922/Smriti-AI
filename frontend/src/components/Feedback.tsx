@@ -32,6 +32,10 @@ type FeedbackProps = {
   status?: ReactNode
 }
 
+const button = 'min-h-12 cursor-pointer rounded-full px-6'
+const mainButton = `${button} bg-bottle text-white`
+const otherButton = `${button} border-bottle border-2`
+
 const statusLabels: Record<IdeaStatus, string> = {
   covered: 'Remembered',
   missing: 'Missing',
@@ -124,27 +128,19 @@ export function Feedback({
 
       {hint !== null && <Hint text={hint} language={language} />}
 
-      {listening && <Listen {...listening} />}
-
       <div className="flex flex-col gap-3">
+        {listening && <Listen {...listening} />}
+        {status}
         {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
         {retry_allowed && (
-          <button
-            type="button"
-            onClick={onTryAgain}
-            className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white"
-          >
+          <button type="button" onClick={onTryAgain} className={mainButton}>
             Try again
           </button>
         )}
-        <button
-          type="button"
-          onClick={onShowInBook}
-          className="border-bottle min-h-12 cursor-pointer rounded-full border-2 px-6"
-        >
-          Show in book
+        {/* After the last answer, reading on is the main thing left to do. */}
+        <button type="button" onClick={onShowInBook} className={retry_allowed ? otherButton : mainButton}>
+          {retry_allowed ? 'Show in book' : 'Back to the book'}
         </button>
-        {status}
       </div>
     </div>
   )
