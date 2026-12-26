@@ -8,7 +8,7 @@ Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Book
 
 ## Status on 26 December 2026
 
-You can try the reading flow with sample data. The app does not check real answers yet and sends nothing to Sarvam. The answer checker is separate for now. It has graded one made-up Hinglish answer with Sarvam 105B.
+You can try the reading flow with sample data. The app does not check real answers yet and sends nothing to Sarvam. The answer checker is separate for now. It has graded [one made-up Hinglish answer](#the-answer-checker) with Sarvam 105B.
 
 | Part | State |
 |---|---|
@@ -30,9 +30,9 @@ You can try the reading flow with sample data. The app does not check real answe
 
 To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. Sarvam's models are also planned for turning speech into text and reading feedback aloud.
 
-## Run it on your computer
+## Run the browser demo
 
-You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24, or 22.12 or later in version 22. You don't need an API key.
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24, or 22.12 or later in version 22. The demo doesn't need an API key.
 
 ```sh
 git clone https://github.com/Shyam1922/Smriti-AI.git
@@ -47,7 +47,54 @@ To see what a returning student sees, reload the page with a question open. Afte
 
 If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
 
-## Check the code
+## The answer checker
+
+The `backend` folder has the code that checks an answer with Sarvam 105B. The browser demo doesn't use it yet.
+
+It ran once with Sarvam, on 26 December 2026:
+
+- **Question:** Why do seed banks control storage conditions and also test seeds?
+- **Made-up answer:** Seeds ko thandi aur sukhi jagah par rakhte hain taaki woh jaldi kharab na hon.
+- **In English:** Seeds are kept in a cold, dry place so that they don't spoil quickly.
+
+| Part | Result |
+|---|---|
+| Sarvam 105B's judgment | Storage is covered. Testing the seeds is missing |
+| Smriti's result | 1 of 2 ideas, with another try allowed |
+| Smriti's hint | How do staff know the stored seeds are still usable? |
+| Time | 0.93 seconds |
+| Tokens | 276 in, 39 out |
+| Estimated cost | ₹0.003735 at [Sarvam's listed prices](https://www.sarvam.ai/api-pricing) that day. The actual charge was not checked |
+
+This is a single run, so it doesn't show how accurate or fast the checker is in general.
+
+### Test it without calling Sarvam
+
+You need [uv](https://docs.astral.sh/uv/), which also sets up Python 3.13 or later. Run this in the main `Smriti-AI` folder:
+
+```sh
+uv run --project backend --locked python -m pytest backend/tests
+```
+
+The first run downloads the packages it needs. The 93 tests use made-up replies, so they need no API key and use no credits.
+
+### Run the example with Sarvam (paid)
+
+**Each run can use Sarvam credits, even if it fails or times out.** It sends one request and never retries by itself.
+
+- **What is sent:** the made-up answer above, the question, two sentences from the sample page and the grading instructions. Nothing you type is sent.
+- **Privacy:** check the data retention setting in your Sarvam account first.
+- **API key:** put your key in an environment variable called `SARVAM_API_KEY`. Never save it in this repository or in frontend settings. The app doesn't read `.env` files.
+
+Run this in the main `Smriti-AI` folder:
+
+```sh
+uv run --project backend --locked python -m evals.live_seed_assessment --live
+```
+
+In the output, `"matches_expected": true` means that Sarvam and Smriti gave the result shown above. The model's reply can vary between runs.
+
+## Check the frontend code
 
 Run these in the `frontend` folder:
 
