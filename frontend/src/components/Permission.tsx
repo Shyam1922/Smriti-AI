@@ -38,7 +38,7 @@ export function Permission({ saved, onSave, status }: PermissionProps) {
         />
         <Choice
           label="Let me use my voice"
-          help="Sends your recordings, and feedback to be read aloud. Voice isn’t ready yet."
+          help="Sends your recordings, and feedback to be read aloud."
           checked={speech}
           onChange={setSpeech}
         />

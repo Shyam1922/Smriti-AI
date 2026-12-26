@@ -13,6 +13,7 @@ from starlette.middleware import Middleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .api.errors import error_response
+from .api.pages import add_pages, cache_rule
 from .api.routes import router
 from .api.services import OpenServices
 from .core.errors import ServiceError
@@ -30,7 +31,7 @@ _CLEAN_UP_EVERY = 600  # seconds
 
 
 class SafeReplies:
-    """Keeps replies out of caches, and turns a bug into a plain error without private details."""
+    """Keeps private replies out of caches, and turns a bug into a plain error without private details."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
@@ -44,7 +45,9 @@ class SafeReplies:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                message["headers"] = [*message["headers"], (b"cache-control", b"no-store")]
+                rule = cache_rule(scope["path"], message["status"])
+                extra = [(b"cache-control", rule), (b"x-content-type-options", b"nosniff")]
+                message["headers"] = [*message["headers"], *extra]
             await send(message)
 
         try:
@@ -67,8 +70,12 @@ def _http_error(_: Request, error: HTTPException) -> Response:
 
 
 def create_app(
-    open_services: OpenServices, allowed_origins: Collection[str], lifespan: Lifespan | None = None
+    open_services: OpenServices,
+    allowed_origins: Collection[str],
+    lifespan: Lifespan | None = None,
+    pages: Path | None = None,
 ) -> FastAPI:
+    """`pages` is the folder of the built frontend, when this server should show it too."""
     app = FastAPI(
         lifespan=lifespan,
         openapi_url=None,  # also removes the public documentation pages
@@ -79,6 +86,8 @@ def create_app(
     app.state.open_services = open_services
     app.state.allowed_origins = frozenset(allowed_origins)
     app.include_router(router)
+    if pages:
+        add_pages(app, pages)
     return app
 
 
@@ -114,4 +123,5 @@ def start() -> FastAPI:
     check = ask_sarvam if os.environ.get("SMRITI_LIVE_CHECKS") == "1" else checking_is_off
     services = Services(path, check)
     origin = os.environ.get("SMRITI_ORIGIN", "http://localhost:5173")
-    return create_app(services.open, [origin], clean_up_regularly(services))
+    pages = os.environ.get("SMRITI_PAGES")
+    return create_app(services.open, [origin], clean_up_regularly(services), Path(pages) if pages else None)

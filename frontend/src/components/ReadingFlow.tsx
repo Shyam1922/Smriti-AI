@@ -135,6 +135,8 @@ type Screen = 'resume' | 'reader' | 'recall' | 'permission' | 'feedback' | 'data
 
 const CHECKING = 'Checking your answer…'
 
+type Recorded = { sound: Blob; number: number }
+
 type SessionProps = {
   opened: Opened
   notice: string | undefined
@@ -164,8 +166,16 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
   // These two belong to the question and are cleared only when a new one arrives.
   const [answer, setAnswer] = useState('')
   const [result, setResult] = useState<Result | null>(null)
-  /** True when permission was asked for because the student pressed Check answer. */
-  const [checkNext, setCheckNext] = useState(false)
+  /** What the student pressed before permission was asked for. It goes on by itself once allowed. */
+  const [askedFor, setAskedFor] = useState<'check' | 'listen' | null>(null)
+  /** A recording that didn't reach the server, so it can be sent again. */
+  const [unsent, setUnsent] = useState<Recorded | null>(null)
+  const recordings = useRef(0)
+  /** True when spoken words were just added to the answer. */
+  const [wordsAdded, setWordsAdded] = useState(false)
+  /** The feedback read aloud. It is kept, so listening again costs nothing. */
+  const [sound, setSound] = useState<Blob | null>(null)
+  const [isNewSound, setIsNewSound] = useState(false)
 
   const [waiting, setWaiting] = useState('')
   const [problem, setProblem] = useState<ApiError | null>(null)
@@ -181,6 +191,9 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
 
   const go = (screen: Screen) => {
     setProblem(null)
+    setUnsent(null)
+    setWordsAdded(false)
+    setIsNewSound(false)
     setView({ screen, focus: true })
   }
 
@@ -268,12 +281,36 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
       go('reader')
     })
 
+  const ask = (reason: typeof askedFor) => {
+    if (busy.current) return
+    setAskedFor(reason)
+    go('permission')
+  }
+
+  const sendRecording = async (recorded: Recorded) => {
+    // Something else is still running, so the recording waits for a press.
+    if (busy.current) return setUnsent(recorded)
+    setUnsent(null)
+    setWordsAdded(false)
+    const name = `voice ${recorded.number}`
+    await act(name, 'Writing down what you said…', async (id) => {
+      const text = (await api.transcribe(recorded.sound, id)).text.trim()
+      setAnswer((before) => (before.trim() ? `${before.trimEnd()} ${text}` : text))
+      setWordsAdded(true)
+    })
+    if (unfinished.current.has(name)) setUnsent(recorded)
+  }
+
+  const listen = (attemptId: string, allowed: boolean) => {
+    if (!allowed) return ask('listen')
+    void act(`listen ${attemptId}`, 'Getting the sound…', async (id) => {
+      setSound(await api.synthesize(attemptId, id))
+      setIsNewSound(true)
+    })
+  }
+
   const check = (current: Question, allowed: boolean) => {
-    if (!allowed) {
-      setCheckNext(true)
-      press('permission')
-      return
-    }
+    if (!allowed) return ask('check')
     const { challenge_id, source_viewed } = current
     // The name holds everything that is sent, so only an unchanged answer reuses its ID.
     void act(`check ${JSON.stringify([challenge_id, source_viewed, answer])}`, CHECKING, async (id) => {
@@ -289,6 +326,7 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
         setPage(await api.readPage(book.book_id, current.page, null).catch(() => null))
       }
       setResult(feedback)
+      setSound(null)
       setReview(null)
       go('feedback')
     })
@@ -297,14 +335,11 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
   const savePermission = async (current: Question, choices: Consent) => {
     const saved = await act(`permission ${JSON.stringify(choices)}`, 'Saving your choices…', async (id) => {
       setConsent(await api.setConsent(choices, id))
-      go('recall')
+      go(askedFor === 'listen' ? 'feedback' : 'recall')
     })
-    if (saved && checkNext && choices.text_assessment) check(current, true)
-  }
-
-  const changePermission = () => {
-    setCheckNext(false)
-    press('permission')
+    if (!saved) return
+    if (askedFor === 'check' && choices.text_assessment) check(current, true)
+    if (askedFor === 'listen' && choices.speech && result) listen(result.attempt_id, true)
   }
 
   const showData = () => {
@@ -393,6 +428,11 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
           feedback={result}
           onTryAgain={() => press('recall')}
           onShowInBook={() => void showInBook(question)}
+          listening={{
+            sound,
+            startAtOnce: isNewSound,
+            onListen: () => listen(result.attempt_id, consent?.speech ?? false),
+          }}
           status={status}
         />
       )
@@ -409,7 +449,18 @@ function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: Se
         onCheck={() => check(question, consent?.text_assessment ?? false)}
         onShowInBook={() => void showInBook(question)}
         status={status}
-        permission={consent && { allowed: consent.text_assessment, onChange: changePermission }}
+        permission={consent && { allowed: consent.text_assessment, onChange: () => ask(null) }}
+        voice={{
+          allowed: consent?.speech ?? false,
+          onAsk: () => ask(null),
+          onRecorded: (recorded) => {
+            recordings.current += 1
+            void sendRecording({ sound: recorded, number: recordings.current })
+          },
+          onSendAgain: unsent && (() => void sendRecording(unsent)),
+          waiting: waiting !== '',
+          added: wordsAdded,
+        }}
       />
     )
   }

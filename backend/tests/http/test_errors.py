@@ -11,7 +11,8 @@ from backend.tests.http.sample_services import example
 CASES = example("errors")["cases"]
 SECRET = "my private answer"
 
-# Method, path and a body that works. Together these are all ten routes.
+# Method, path and a JSON body that works. Together these are all twelve routes.
+# A recording is not JSON, so test_speech.py has its own tests for that body.
 ROUTES = [
     ("POST", "/sessions", {}),
     ("DELETE", "/sessions/current", None),
@@ -22,6 +23,8 @@ ROUTES = [
     ("POST", "/challenges", {"book_id": "seed", "page": 2, "review_of": None}),
     ("PUT", "/challenges/q1/source-view", {"source_viewed": True}),
     ("POST", "/attempts", example("partial-answer")["request"]),
+    ("POST", "/speech/transcribe", None),
+    ("POST", "/speech/synthesize", {"attempt_id": "a1"}),
     ("GET", "/reviews/due", None),
 ]
 WRITES = [route for route in ROUTES if route[0] != "GET"]
@@ -100,7 +103,7 @@ def test_a_wrong_method_names_the_right_one(site, method, path, body):
 
 
 @pytest.mark.parametrize(
-    "path", ["/unknown", "/sessions/", "/reader/open/", "/speech/transcribe", "/../../docs", "/../../openapi.json"]
+    "path", ["/unknown", "/sessions/", "/reader/open/", "/speech/unknown", "/../../docs", "/../../openapi.json"]
 )
 def test_anything_else_does_not_exist(site, path):
     site.start()
@@ -123,6 +126,8 @@ class TestBody:
             assert_error(reply(broken), "bad_json")
         for wrong in ["[]", "null", '"text"', json.dumps({**body, "extra": 1}), '{"page": NaN}']:
             assert_error(reply(wrong), "invalid_input")
+        if path == "/speech/synthesize":  # there must be feedback to read aloud
+            site.play("partial-answer")
         assert reply(text, "Application/JSON; charset=utf-8").status_code < 300
 
     @pytest.mark.parametrize(("method", "path", "body"), WITH_BODY)

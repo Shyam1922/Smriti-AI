@@ -1,4 +1,4 @@
-"""The typed-answer routes from contracts/api-contract.md, v0.3. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
@@ -11,6 +11,7 @@ from .requests import (
     NoInput,
     SourceViewInput,
     StudentCall,
+    SynthesisInput,
     check_activity_id,
     check_origin,
     page_number,
@@ -18,6 +19,8 @@ from .requests import (
     send,
     set_cookie,
 )
+from .services import SpeechService
+from .uploads import read_audio
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin), Depends(check_activity_id)])
 
@@ -83,6 +86,25 @@ async def submit_attempt(call: StudentCall) -> Response:
     if body.client_request_id != call.activity_id:
         raise ServiceError("invalid_input")
     return call.reply(await call.services.assessment.submit_attempt(call.ctx, **body.model_dump()))
+
+
+def _speech(call: StudentCall) -> SpeechService:
+    speech = getattr(call.services, "speech", None)
+    if speech is None:
+        raise ServiceError("unavailable")
+    return speech
+
+
+@router.post("/speech/transcribe")
+async def transcribe(call: StudentCall) -> Response:
+    speech = _speech(call)
+    return call.reply(await speech.transcribe(call.ctx, await read_audio(call.request)))
+
+
+@router.post("/speech/synthesize")
+async def synthesize(call: StudentCall) -> Response:
+    body = await read_json(call.request, SynthesisInput)
+    return call.reply_with_sound(await _speech(call).synthesize(call.ctx, body.attempt_id))
 
 
 @router.get("/reviews/due")

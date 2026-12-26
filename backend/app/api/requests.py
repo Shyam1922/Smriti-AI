@@ -9,7 +9,7 @@ from fastapi import Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ..core.errors import ServiceError
-from .services import Context, Services
+from .services import AudioOutput, Context, Services
 
 COOKIE = "smriti_session"
 # Far more than 2,000 characters need, even when each one is written as an escape.
@@ -67,6 +67,10 @@ class AttemptInput(Input):
         if not answer.strip():
             raise ValueError("blank answer")
         return answer
+
+
+class SynthesisInput(Input):
+    attempt_id: str
 
 
 def page_number(text: str) -> int:
@@ -132,7 +136,12 @@ class Call:
         self._expires_at = self.ctx.expires_at
 
     def reply(self, record: BaseModel, status: int = 200) -> Response:
-        response = send(record, status)
+        return self._renew_cookie(send(record, status))
+
+    def reply_with_sound(self, sound: AudioOutput) -> Response:
+        return self._renew_cookie(Response(sound.data, media_type=sound.media_type))
+
+    def _renew_cookie(self, response: Response) -> Response:
         # If this action renewed the session, the cookie must last just as long.
         if self.ctx.expires_at != self._expires_at:
             set_cookie(response, self.request.cookies[COOKIE], self.ctx.expires_at)

@@ -55,7 +55,7 @@ class Site:
 
     def start_question(self) -> None:
         self.start()
-        self.send("PUT", "/sessions/current/consent", {"text_assessment": True, "speech": False}, "act-allow")
+        self.send("PUT", "/sessions/current/consent", {"text_assessment": True, "speech": True}, "act-allow")
         assert self.play("challenge").status_code == 201
 
 

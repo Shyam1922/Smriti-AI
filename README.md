@@ -18,8 +18,8 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 | Deleting your data | Works. Press **Your data** at the top of any screen |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
 | Checking answers with Sarvam 105B | Built for the sample question and tried once by itself. Connected to the server but switched off, and not tried through the whole app yet |
-| Answering by voice and hearing feedback | Not built yet |
-| Online version | Not ready yet |
+| Answering by voice and hearing feedback | The screens and web routes work with made-up replies. The connection to Sarvam's speech models is not built yet |
+| Online version | Not online yet. [One server](#run-it-as-one-server) can show the built app and answer its requests |
 
 ## How it works
 
@@ -29,7 +29,7 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 4. **Try again.** Your earlier answer stays in the box, so you can add to it.
 5. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea or opened the book first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
-To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. Sarvam's models are also planned for turning speech into text and reading feedback aloud.
+To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. You can also answer by voice. The text goes into the answer box first, so you can fix it before it is checked. Sarvam's models are planned for turning speech into text and reading feedback aloud.
 
 ## Run the browser demo
 
@@ -43,6 +43,8 @@ npm run dev
 ```
 
 Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
+
+To try voice, press **Answer by voice** and tick **Let me use my voice**. Your browser then asks to use your microphone. The recording stays on your computer and always becomes the same example sentence. **Listen to the feedback** plays a short tune instead of speech.
 
 To see what a returning student sees, reload the page with a question open. After a partial answer, the review is due 10 minutes later. Reload then to start it. To start over, stop `npm run dev` and run it again.
 
@@ -66,7 +68,28 @@ npm run dev:backend
 
 Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout."
 
-Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C.
+Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. Voice isn't connected here yet, so Smriti says it isn't available and you can type instead.
+
+## Run it as one server
+
+[The container recipe](deploy/Dockerfile) builds the page and starts the server that shows it, so an online version needs only one address. Its steps were checked one by one, but the container itself has not been built yet. With [Docker](https://docs.docker.com/get-started/get-docker/), run these in the main `Smriti-AI` folder:
+
+```sh
+docker build -f deploy/Dockerfile -t smriti .
+docker run --rm -p 127.0.0.1:8000:8000 -v smriti-data:/data -e SMRITI_ORIGIN=http://localhost:8000 smriti
+```
+
+Then open http://localhost:8000. Reading works, but answers can't be checked while the Sarvam checker is switched off.
+
+| Setting | Meaning |
+|---|---|
+| `SMRITI_ORIGIN` | The app's exact address, such as `https://smriti.example`. Requests from any other address are refused |
+| `SMRITI_DATABASE` | The database file. The container uses `/data/smriti.sqlite3`, so `/data` must be a disk that is kept between restarts |
+| `SMRITI_PAGES` | The folder with the built page. The container sets it. Without it, the server only answers requests |
+| `SMRITI_LIVE_CHECKS` | `1` sends answers to Sarvam, which can use credits. There is no limit per student yet, so keep it off on a public address |
+| `SARVAM_API_KEY` | Your Sarvam key. Only needed for live checks. Set it in the host's own settings, never in a file here |
+
+Run only one copy of the container, because the database is a single file. Online, the address must start with `https://`, or browsers refuse the microphone and the cookie that remembers the student.
 
 ## The answer checker
 
@@ -101,7 +124,7 @@ This also needs [uv](https://docs.astral.sh/uv/). Run it in the main `Smriti-AI`
 uv run --project backend --locked python -m pytest backend/tests
 ```
 
-The first run downloads the packages it needs. The 417 tests cover the server, the database and the answer checker. They use made-up replies, so they need no API key and use no credits.
+The first run downloads the packages it needs. The 500 tests cover the server, the database and the answer checker. They use made-up replies, so they need no API key and use no credits.
 
 ### Run the example with Sarvam (paid)
 
@@ -139,8 +162,6 @@ npm test
 npm run build
 ```
 
-The built version isn't connected to the server yet, so use the commands above to try the app.
-
 While `npm run dev` is running, http://localhost:5173/samples.html shows the main screens with sample data, including rare ones such as feedback in Hindi. It is only for development and isn't part of the built version.
 
 ## What is in this repository
@@ -156,6 +177,7 @@ While `npm run dev` is running, http://localhost:5173/samples.html shows the mai
 | [backend/app/database](backend/app/database) and [backend/migrations](backend/migrations) | The SQLite database, its tables and the sample book |
 | [backend/app/integrations](backend/app/integrations) and [backend/app/intelligence](backend/app/intelligence) | The answer checker: the request to Sarvam 105B, the checks on its reply and the feedback |
 | [backend/tests](backend/tests) | Backend tests, which never call Sarvam |
+| [deploy](deploy) | The recipe for running the page and the server in one container |
 | [evals](evals) | A script that sends one sample answer to Sarvam 105B. It needs an API key, and each run can use paid credits |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |
 
@@ -166,5 +188,6 @@ The frontend uses React, TypeScript, Vite and Tailwind CSS. The backend uses Pyt
 - The hidden page is removed from the screen's code while you answer, so a screen reader can't read it out either.
 - If the app can't be sure where an idea is on the page, it keeps the whole page covered.
 - The reading flow works with a keyboard, and results are never shown by colour alone.
-- An answer goes to the checker only after the student allows it.
+- An answer goes to the checker only after the student allows it, and so does a recording.
+- The microphone turns off as soon as you stop or leave the screen. A silent recording is never sent.
 - Deleting your data takes two presses, and a double tap can't do it by accident. It also removes your answers from the database file.

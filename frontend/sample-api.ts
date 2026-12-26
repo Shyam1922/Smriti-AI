@@ -9,6 +9,8 @@ import pageOne from '../contracts/fixtures/v0.3/sample-page-one.json' with { typ
 import pageTwo from '../contracts/fixtures/v0.3/sample-page.json' with { type: 'json' }
 import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' with { type: 'json' }
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
+import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
+import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
 /* Stands in for the backend until there is one. It only chooses which approved
    example comes next: it reads no answer, sends nothing anywhere and forgets
@@ -16,7 +18,7 @@ import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' w
    after the answer as in the example, counted from now.
    Remove it from vite.config.ts to use a real server. */
 
-type Reply = { status: number; body?: unknown }
+type Reply = { status: number; body?: unknown; sound?: Uint8Array<ArrayBuffer> }
 type Input = Partial<{
   text_assessment: boolean
   speech: boolean
@@ -24,6 +26,7 @@ type Input = Partial<{
   review_of: string | null
   challenge_id: string
   client_request_id: string
+  attempt_id: string
   source_viewed: boolean
 }>
 
@@ -35,6 +38,16 @@ function refuse(code: string): Reply {
   return { status: example.status, body: example.response }
 }
 
+/** Three soft notes, because the stand-in can't speak. */
+function tune() {
+  const samples = Float32Array.from({ length: SAMPLE_RATE * 1.5 }, (_, index) => {
+    const time = index / SAMPLE_RATE
+    const note = [392, 494, 587][Math.floor(time * 2)] ?? 0
+    return 0.2 * Math.sin(2 * Math.PI * note * time) * (1 - ((time * 2) % 1))
+  })
+  return wavBytes(samples)
+}
+
 const emptySession = () => ({
   consent: null as { text_assessment?: boolean; speech?: boolean } | null,
   bookmark: null as { book_id: string; page?: number } | null,
@@ -43,6 +56,7 @@ const emptySession = () => ({
   /** The next review, named by the question that was graded last. */
   review: null as { challenge_id: string; due: number } | null,
   results: new Map<string | undefined, Reply>(),
+  attempts: new Set<string | undefined>(),
 })
 
 /** `now` gives the time in milliseconds. Tests pass their own clock. */
@@ -141,8 +155,16 @@ export function createSampleApi(now = Date.now) {
           next_review_at: new Date(due).toISOString(),
         })
         session.results.set(input.client_request_id, result)
+        session.attempts.add(example.response.attempt_id)
         return result
       }
+
+      case 'POST /speech/transcribe':
+        return session.consent?.speech ? ok(transcript.response) : refuse('consent_required')
+
+      case 'POST /speech/synthesize':
+        if (!session.attempts.has(input.attempt_id)) return refuse('not_found')
+        return session.consent?.speech ? { status: 200, sound: tune() } : refuse('consent_required')
     }
 
     if (method === 'PUT' && path.endsWith('/source-view')) {
@@ -164,13 +186,18 @@ export function sampleApi(): Plugin {
     configureServer({ middlewares }) {
       const answer = createSampleApi()
       const handle = async (request: IncomingMessage, response: ServerResponse) => {
+        const isJson = request.headers['content-type'] === 'application/json'
         let text = ''
-        for await (const chunk of request) text += chunk
-        const { status, body } = answer(request.method ?? '', request.url ?? '', text ? JSON.parse(text) : {})
-        // A real check takes a few seconds, so the waiting message can be seen here too.
-        if (request.url === '/attempts') await new Promise((done) => setTimeout(done, 1500))
-        response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-        response.end(body === undefined ? undefined : JSON.stringify(body))
+        // A recording is received and dropped. Nothing listens to it.
+        for await (const chunk of request) if (isJson) text += chunk
+        const { status, body, sound } = answer(request.method ?? '', request.url ?? '', text ? JSON.parse(text) : {})
+        // Sarvam takes a few seconds, so the waiting messages can be seen here too.
+        if (/^.(attempts|speech)/.test(request.url ?? '')) await new Promise((done) => setTimeout(done, 1500))
+        response.writeHead(status, {
+          'Content-Type': sound ? 'audio/wav' : 'application/json',
+          'Cache-Control': 'no-store',
+        })
+        response.end(sound ?? (body === undefined ? undefined : JSON.stringify(body)))
       }
       middlewares.use('/api/v1', (request, response, next) => {
         handle(request, response).catch(next)

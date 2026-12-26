@@ -15,11 +15,13 @@ export function connectTestServer() {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = url.replace('/api/v1', '')
     const route = `${init.method} ${path}`
-    const body = init.body ? JSON.parse(String(init.body)) : undefined
+    const isForm = init.body instanceof FormData
+    const body = isForm ? init.body : init.body && JSON.parse(String(init.body))
     sent.push({ route, id: new Headers(init.headers).get('X-Activity-ID'), body })
 
     const reply = () => {
-      const { status, body: content } = answer(String(init.method), path, body)
+      const { status, body: content, sound } = answer(String(init.method), path, isForm ? {} : body)
+      if (sound) return new Response(sound, { status, headers: { 'Content-Type': 'audio/wav' } })
       return new Response(content === undefined ? null : JSON.stringify(content), { status })
     }
     const fault = faults.get(route)

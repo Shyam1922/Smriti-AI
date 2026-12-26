@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Cloth } from './Cloth'
 import { Hint } from './Hint'
 import { WarningIcon } from './Status'
+import { VoiceAnswer, type Voice } from './VoiceAnswer'
 
 const LIMIT = 2000
 const COUNTER_STARTS_AT = 1800
@@ -25,6 +26,8 @@ type RecallProps = {
   status?: ReactNode
   /** Whether answers may be checked. Null until the student has been asked. */
   permission?: { allowed: boolean; onChange: () => void } | null
+  /** Left out where the student can only type. */
+  voice?: Voice
 }
 
 const characters = (count: number) => `${count} ${count === 1 ? 'character' : 'characters'}`
@@ -43,10 +46,14 @@ export function Recall({
   onShowInBook,
   status,
   permission = null,
+  voice,
 }: RecallProps) {
   const id = useId()
   const answerBox = useRef<HTMLTextAreaElement>(null)
   const [showProblem, setShowProblem] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  /** The answer isn't complete while the student is still speaking. */
+  const cannotCheck = checking || isRecording
 
   // Counted the way the server counts, so an emoji is one character, not two.
   const length = Array.from(answer).length
@@ -72,6 +79,7 @@ export function Recall({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
+          if (isRecording) return
           if (!problem) return onCheck()
           // Draw the message first, so a screen reader reads it with the answer box.
           flushSync(() => setShowProblem(true))
@@ -122,10 +130,12 @@ export function Recall({
           </output>
         </div>
 
+        {voice && <VoiceAnswer {...voice} onBusyChange={setIsRecording} />}
+
         {/* Not `disabled`, which would drop the keyboard focus while the student waits. */}
         <button
           type="submit"
-          aria-disabled={checking}
+          aria-disabled={cannotCheck}
           className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white aria-disabled:cursor-default aria-disabled:opacity-60"
         >
           Check answer

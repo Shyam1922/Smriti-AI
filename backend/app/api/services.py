@@ -1,10 +1,10 @@
 """What the routes need from the services, as signed in contracts/service-contract.md, v0.3.
 
 The real ones are in backend/app/services. Tests use stand-ins with the same methods.
-Speech is left out until its routes are built.
 """
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -32,6 +32,19 @@ class SessionGrant(Protocol):
 class ChallengeGrant(Protocol):
     created: bool
     challenge: BaseModel
+
+
+@dataclass(frozen=True)
+class AudioInput:
+    """A recording as it arrived. Its declared media type may be wrong."""
+
+    data: bytes = field(repr=False)  # a voice is private, so it never shows up in a log
+    media_type: str
+
+
+class AudioOutput(Protocol):
+    data: bytes
+    media_type: str
 
 
 class SessionService(Protocol):
@@ -66,6 +79,11 @@ class AssessmentService(Protocol):
     ) -> BaseModel: ...
 
 
+class SpeechService(Protocol):
+    async def transcribe(self, ctx: Context, audio: AudioInput) -> BaseModel: ...
+    async def synthesize(self, ctx: Context, attempt_id: str) -> AudioOutput: ...
+
+
 class ReviewService(Protocol):
     async def due_reviews(self, ctx: Context) -> BaseModel: ...
 
@@ -75,6 +93,7 @@ class Services(Protocol):
     reading: ReadingService
     challenges: ChallengeService
     assessment: AssessmentService
+    speech: SpeechService | None  # None, or missing, while voice is not available
     reviews: ReviewService
 
 

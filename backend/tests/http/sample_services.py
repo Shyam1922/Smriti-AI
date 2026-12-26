@@ -15,6 +15,9 @@ from pydantic import BaseModel, ConfigDict
 
 from backend.app.core.errors import ServiceError
 
+# Not real sound. Every byte value is here, so a change on the way would show.
+SOUND = b"RIFF\r\n\r\n--" + bytes(range(256))
+
 FIXTURES = Path(__file__).parents[3] / "contracts" / "fixtures" / "v0.3"
 
 
@@ -51,7 +54,7 @@ class SampleServices:
         self.calls: list[tuple] = []
         self.open = 0
         self.fail: dict[str, Exception] = {}  # method name: what it raises
-        self.sessions = self.reading = self.challenges = self.assessment = self.reviews = self
+        self.sessions = self.reading = self.challenges = self.assessment = self.reviews = self.speech = self
 
     @asynccontextmanager
     async def connect(self):
@@ -191,6 +194,22 @@ class SampleServices:
         ctx.attempts[client_request_id] = (sent, feedback)
         self._renew(ctx)
         return feedback
+
+    async def transcribe(self, ctx, audio):
+        self._called("transcribe", audio)
+        if not (ctx.consent and ctx.consent["speech"]):
+            raise ServiceError("consent_required")
+        self._renew(ctx)
+        return Record(**example("transcript")["response"])
+
+    async def synthesize(self, ctx, attempt_id):
+        self._called("synthesize", attempt_id)
+        if attempt_id not in [feedback.attempt_id for _, feedback in ctx.attempts.values()]:
+            raise ServiceError("not_found")
+        if not ctx.consent["speech"]:
+            raise ServiceError("consent_required")
+        self._renew(ctx)
+        return SimpleNamespace(data=SOUND, media_type="audio/wav")
 
     async def due_reviews(self, ctx):
         self._called("due_reviews")

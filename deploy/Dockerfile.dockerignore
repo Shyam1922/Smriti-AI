@@ -1,0 +1,12 @@
+# Only these files go into the container. Notes, local databases and keys stay out.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app
+!backend/migrations
+!contracts/fixtures
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*

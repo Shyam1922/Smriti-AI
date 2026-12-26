@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
 import { reviewLabel } from '../lib/reviewTime'
 import { Hint } from './Hint'
+import { Listen, type Listening } from './Listen'
 import { Passage } from './Passage'
 
 export type FeedbackResult = {
@@ -25,6 +26,8 @@ type FeedbackProps = {
   feedback: FeedbackResult
   onTryAgain: () => void
   onShowInBook: () => void
+  /** Left out where the feedback can't be read aloud. */
+  listening?: Listening
   /** What the app is waiting for, or what went wrong. */
   status?: ReactNode
 }
@@ -77,6 +80,7 @@ export function Feedback({
   feedback,
   onTryAgain,
   onShowInBook,
+  listening,
   status,
 }: FeedbackProps) {
   const { language, ideas, hint, retry_allowed, next_review_at } = feedback
@@ -119,6 +123,8 @@ export function Feedback({
       </ul>
 
       {hint !== null && <Hint text={hint} language={language} />}
+
+      {listening && <Listen {...listening} />}
 
       <div className="flex flex-col gap-3">
         {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
