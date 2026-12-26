@@ -3,11 +3,13 @@ import * as api from '../api/client'
 import { ApiError } from '../api/errors'
 import type { Book, Consent, DueReview, Feedback as Result, Opening, Page } from '../api/types'
 import { Feedback } from './Feedback'
+import { Header } from './Header'
 import { Permission } from './Permission'
 import { Reader } from './Reader'
 import { Recall } from './Recall'
 import { Resume } from './Resume'
 import { Status } from './Status'
+import { ConfirmDelete, DataDeleted, YourData } from './YourData'
 
 type Question = NonNullable<Opening['open_challenge']>
 
@@ -47,7 +49,7 @@ function asApiError(cause: unknown) {
 }
 
 type ReadingFlowProps = {
-  /** Shown above every screen, for example to say that this is sample data. */
+  /** Shown at the top of every screen, for example to say that this is sample data. */
   notice?: string | undefined
 }
 
@@ -57,21 +59,44 @@ export function ReadingFlow({ notice }: ReadingFlowProps) {
   const top = useRef<HTMLDivElement>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [visit, setVisit] = useState(1)
+  const [isDeleted, setIsDeleted] = useState(false)
 
   const openAgain = () => {
     setOpened(null)
+    setIsDeleted(false)
     setVisit(visit + 1)
+  }
+
+  let content = (
+    <>
+      <Header notice={notice} />
+      <OpeningBook key={visit} onOpen={setOpened} onTryAgain={openAgain} />
+    </>
+  )
+  if (isDeleted) {
+    content = (
+      <>
+        <Header notice={notice} />
+        <DataDeleted onStartAgain={openAgain} />
+      </>
+    )
+  } else if (opened) {
+    content = (
+      <Session
+        opened={opened}
+        notice={notice}
+        top={top}
+        // The page doesn't take the focus when it first loads, only after a press here.
+        takeFocus={visit > 1}
+        onNewSession={openAgain}
+        onDeleted={() => setIsDeleted(true)}
+      />
+    )
   }
 
   return (
     <div ref={top} className="flex flex-col gap-6">
-      {notice && <p className="text-soft">{notice}</p>}
-      {opened ? (
-        // The page doesn't take the focus when it first loads, only after a press here.
-        <Session opened={opened} top={top} takeFocus={visit > 1} onNewSession={openAgain} />
-      ) : (
-        <OpeningBook key={visit} onOpen={setOpened} onTryAgain={openAgain} />
-      )}
+      {content}
     </div>
   )
 }
@@ -106,25 +131,30 @@ function OpeningBook({ onOpen, onTryAgain }: OpeningBookProps) {
   )
 }
 
-type Screen = 'resume' | 'reader' | 'recall' | 'permission' | 'feedback'
+type Screen = 'resume' | 'reader' | 'recall' | 'permission' | 'feedback' | 'data' | 'delete'
 
 const CHECKING = 'Checking your answer…'
 
 type SessionProps = {
   opened: Opened
+  notice: string | undefined
   top: RefObject<HTMLDivElement | null>
   takeFocus: boolean
   onNewSession: () => void
+  /** Called once the server has deleted everything about this student. */
+  onDeleted: () => void
 }
 
 /** Read a page, hide it, answer from memory, see feedback, then try again.
  *  Every step goes through the API, and a screen changes only when the server agrees. */
-function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
+function Session({ opened, notice, top, takeFocus, onNewSession, onDeleted }: SessionProps) {
   const { book } = opened
   const [view, setView] = useState<{ screen: Screen; focus: boolean }>({
     screen: opened.page ? 'reader' : 'resume',
     focus: takeFocus,
   })
+  /** Where "Your data" was opened from. */
+  const [cameFrom, setCameFrom] = useState(view.screen)
   const [consent, setConsent] = useState(opened.consent)
   const [page, setPage] = useState(opened.page)
   const [savedPage, setSavedPage] = useState(opened.savedPage)
@@ -277,6 +307,18 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
     press('permission')
   }
 
+  const showData = () => {
+    if (busy.current) return
+    setCameFrom(view.screen)
+    go('data')
+  }
+
+  const deleteData = () =>
+    act('delete', 'Deleting your data…', async () => {
+      await api.deleteSession()
+      onDeleted()
+    })
+
   const status = (
     <Status
       waiting={waiting}
@@ -285,73 +327,98 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
     />
   )
 
-  if (view.screen === 'resume') {
-    return (
-      <Resume
-        title={book.title}
-        titleLanguage={book.language}
-        reviewPage={review?.page ?? null}
-        question={question && { text: question.question, language: question.language }}
-        savedPage={savedPage}
-        hiddenPage={hiddenPage}
-        nextReview={opened.nextReview}
-        onReview={() => review && void startRecall(review.page)}
-        onContinue={() => question && void startRecall(question.page)}
-        onOpenPage={(number) => void openPage(number)}
-        status={status}
-      />
-    )
-  }
-  if (view.screen === 'reader' && page) {
-    return (
-      <Reader
-        title={book.title}
-        titleLanguage={book.language}
-        page={page}
-        savedPage={savedPage}
-        onTurnPage={(number) => void openPage(number)}
-        onSavePlace={() => void savePlace(page.page)}
-        onAnswer={() => void startRecall(page.page)}
-        hiddenPage={hiddenPage}
-        onContinue={() => question && void startRecall(question.page)}
-        status={status}
-      />
-    )
-  }
-  if (!question) return status
+  const showScreen = () => {
+    if (view.screen === 'data') {
+      return <YourData onDelete={() => press('delete')} onBack={() => press(cameFrom)} />
+    }
+    if (view.screen === 'delete') {
+      return <ConfirmDelete onDelete={() => void deleteData()} onKeep={() => press(cameFrom)} status={status} />
+    }
+    if (view.screen === 'resume') {
+      return (
+        <Resume
+          title={book.title}
+          titleLanguage={book.language}
+          reviewPage={review?.page ?? null}
+          question={question && { text: question.question, language: question.language }}
+          savedPage={savedPage}
+          hiddenPage={hiddenPage}
+          nextReview={opened.nextReview}
+          onReview={() => review && void startRecall(review.page)}
+          onContinue={() => question && void startRecall(question.page)}
+          onOpenPage={(number) => void openPage(number)}
+          status={status}
+        />
+      )
+    }
+    if (view.screen === 'reader' && page) {
+      return (
+        <>
+          {/* Only on the first page of a first visit. Not a heading, because the book's title leads this screen. */}
+          {opened.page && !question && page.page === 1 && (
+            <div>
+              <p className="text-xl font-medium">Remember what you read</p>
+              <p className="text-soft">Read a page, hide it, then explain it in your own words.</p>
+            </div>
+          )}
+          <Reader
+            title={book.title}
+            titleLanguage={book.language}
+            page={page}
+            savedPage={savedPage}
+            onTurnPage={(number) => void openPage(number)}
+            onSavePlace={() => void savePlace(page.page)}
+            onAnswer={() => void startRecall(page.page)}
+            hiddenPage={hiddenPage}
+            onContinue={() => question && void startRecall(question.page)}
+            status={status}
+          />
+        </>
+      )
+    }
+    if (!question) return status
 
-  if (view.screen === 'permission') {
-    return <Permission saved={consent} onSave={(choices) => void savePermission(question, choices)} status={status} />
-  }
-  if (view.screen === 'feedback' && result) {
+    if (view.screen === 'permission') {
+      return <Permission saved={consent} onSave={(choices) => void savePermission(question, choices)} status={status} />
+    }
+    if (view.screen === 'feedback' && result) {
+      return (
+        <Feedback
+          question={question.question}
+          questionLanguage={question.language}
+          answer={answer}
+          page={question.page}
+          pageText={page?.text ?? ''}
+          pageLanguage={page?.language ?? book.language}
+          feedback={result}
+          onTryAgain={() => press('recall')}
+          onShowInBook={() => void showInBook(question)}
+          status={status}
+        />
+      )
+    }
     return (
-      <Feedback
+      <Recall
         question={question.question}
         questionLanguage={question.language}
+        hint={result?.hint ? { text: result.hint, language: result.language } : null}
         answer={answer}
-        page={question.page}
-        pageText={page?.text ?? ''}
-        pageLanguage={page?.language ?? book.language}
-        feedback={result}
-        onTryAgain={() => press('recall')}
+        onAnswerChange={setAnswer}
+        sourceViewed={question.source_viewed}
+        checking={waiting === CHECKING}
+        onCheck={() => check(question, consent?.text_assessment ?? false)}
         onShowInBook={() => void showInBook(question)}
         status={status}
+        permission={consent && { allowed: consent.text_assessment, onChange: changePermission }}
       />
     )
   }
+
+  const isDataScreen = view.screen === 'data' || view.screen === 'delete'
   return (
-    <Recall
-      question={question.question}
-      questionLanguage={question.language}
-      hint={result?.hint ? { text: result.hint, language: result.language } : null}
-      answer={answer}
-      onAnswerChange={setAnswer}
-      sourceViewed={question.source_viewed}
-      checking={waiting === CHECKING}
-      onCheck={() => check(question, consent?.text_assessment ?? false)}
-      onShowInBook={() => void showInBook(question)}
-      status={status}
-      permission={consent && { allowed: consent.text_assessment, onChange: changePermission }}
-    />
+    <>
+      <Header notice={notice} onYourData={isDataScreen ? undefined : showData} />
+      {showScreen()}
+    </>
   )
 }

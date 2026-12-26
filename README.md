@@ -15,7 +15,7 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 | Read a page, hide it, answer, see feedback, try again | Works |
 | Coming back to an open question, a due review or your saved page | Works |
 | Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
-| Deleting your data | Works on the server. The app has no button for it yet |
+| Deleting your data | Works. Press **Your data** at the top of any screen |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
 | Checking answers with Sarvam 105B | Built for the sample question and tried once by itself. Connected to the server but switched off, and not tried through the whole app yet |
 | Answering by voice and hearing feedback | Not built yet |
@@ -141,6 +141,8 @@ npm run build
 
 The built version isn't connected to the server yet, so use the commands above to try the app.
 
+While `npm run dev` is running, http://localhost:5173/samples.html shows the main screens with sample data, including rare ones such as feedback in Hindi. It is only for development and isn't part of the built version.
+
 ## What is in this repository
 
 | Folder | Contents |
@@ -165,4 +167,4 @@ The frontend uses React, TypeScript, Vite and Tailwind CSS. The backend uses Pyt
 - If the app can't be sure where an idea is on the page, it keeps the whole page covered.
 - The reading flow works with a keyboard, and results are never shown by colour alone.
 - An answer goes to the checker only after the student allows it.
-- Deleting a student's data on the server also removes their answers from the database file.
+- Deleting your data takes two presses, and a double tap can't do it by accident. It also removes your answers from the database file.
