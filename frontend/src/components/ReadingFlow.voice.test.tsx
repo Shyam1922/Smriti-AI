@@ -186,6 +186,36 @@ describe('answering by voice', () => {
     expect(server.sentTo(HEAR)[2]?.id).not.toBe(first?.id)
   })
 
+  test('while the first try is still running, the same recording can be sent again', async () => {
+    const { press, server } = await readyToSpeak()
+    server.refuseOnce(HEAR, 'in_progress', { 'Retry-After': '2' })
+    await press(VOICE)
+    await press('Stop')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We’re still writing down what you said. You can try again in 2 seconds.',
+    )
+    await press(AGAIN)
+    await waitFor(() => expect(answerBox()).toHaveValue(WORDS))
+    const [first, second] = server.sentTo(HEAR)
+    expect(second?.id).toBe(first?.id)
+  })
+
+  test('when the words are lost, the message is about the recording and not a typed answer', async () => {
+    const { press, server } = await readyToSpeak()
+    server.refuseOnce(HEAR, 'request_conflict')
+    await press(VOICE)
+    await press('Stop')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^We couldn’t get the words from that recording\. Record again, or type your answer\.$/,
+    )
+    expect(screen.queryByRole('button', { name: AGAIN })).not.toBeInTheDocument()
+    await press(VOICE)
+    await press('Stop')
+    await waitFor(() => expect(answerBox()).toHaveValue(WORDS))
+    const [first, second] = server.sentTo(HEAR)
+    expect(second?.id).not.toBe(first?.id)
+  })
+
   test('recording again after a problem is a new action, and drops the old recording', async () => {
     const { press, server } = await readyToSpeak()
     server.refuseOnce(HEAR, 'speech_timeout')
@@ -251,6 +281,21 @@ describe('listening to the feedback', () => {
     await press('Check answer')
     await heading('You remembered every idea')
     expect(button(LISTEN)).toBeInTheDocument()
+  })
+
+  test.each([
+    ['in_progress', /^The sound isn’t ready yet\. You can try again in 2 seconds\.$/, true],
+    ['request_conflict', /^We couldn’t get the sound\. Press Listen to the feedback again\.$/, false],
+  ] as const)('%s is about the sound, and the next press works', async (code, message, sameId) => {
+    const { press, server, ...flow } = await getFeedback()
+    server.refuseOnce(SPEAK, code, code === 'in_progress' ? { 'Retry-After': '2' } : {})
+    await press(LISTEN)
+    await allowVoice({ press, server, ...flow })
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    await press(LISTEN)
+    await player()
+    const [first, second] = server.sentTo(SPEAK)
+    expect(second?.id === first?.id).toBe(sameId)
   })
 
   test('a problem is explained, the written feedback stays, and the next press works', async () => {

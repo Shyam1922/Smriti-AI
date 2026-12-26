@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import uvicorn
+from fastapi import FastAPI
 
 from backend.app.database.sample_book import add_sample_book
 from backend.app.database.sqlite import migrate
@@ -33,11 +34,15 @@ async def look_for_words(answer: SeedAnswer, _seconds: float) -> Assessment:
     return assess(ModelReply(ideas=ideas))
 
 
+def offline_app(path: Path) -> FastAPI:
+    """Never calls Sarvam, whatever the settings say, so nothing counts towards the daily limits."""
+    migrate(path)
+    add_sample_book(path)
+    services = Services(path, look_for_words, offline_demo=True)
+    return create_app(services.open, ["http://localhost:5173"], clean_up_regularly(services))
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="smriti-") as folder:
-        path = Path(folder) / "sample.sqlite3"
-        migrate(path)
-        add_sample_book(path)
-        services = Services(path, look_for_words)
-        app = create_app(services.open, ["http://localhost:5173"], clean_up_regularly(services))
+        app = offline_app(Path(folder) / "sample.sqlite3")
         uvicorn.run(app, host="127.0.0.1", port=8000, server_header=False)

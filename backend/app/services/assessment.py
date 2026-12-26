@@ -62,9 +62,14 @@ def _next_review(visit: Visit, question_id: str, result: str, assisted: bool) ->
 
 
 class AssessmentService:
-    def __init__(self, store: Store, check: Checker):
+    def __init__(self, store: Store, check: Checker, *, offline_demo: bool = False):
+        if type(offline_demo) is not bool:
+            raise TypeError("offline_demo must be a boolean")
+        if offline_demo and (check is ask_sarvam or check is checking_is_off):
+            raise ValueError("The offline demo requires a local checker")
         self._store = store
         self._check = check
+        self._offline_demo = offline_demo
 
     async def submit_attempt(
         self,
@@ -101,7 +106,8 @@ class AssessmentService:
                     key = load_sarvam_api_key() if self._check is ask_sarvam else None
                 except ConfigurationError:
                     raise ServiceError("unavailable") from None
-                reserve(visit)
+                if not self._offline_demo:
+                    reserve(visit)
                 return key
 
             key = await self._store.visit(ctx, authorize)

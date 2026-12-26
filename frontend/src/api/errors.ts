@@ -30,6 +30,19 @@ const messages = {
 }
 
 export type ErrorCode = keyof typeof messages
+/** Replaces the general words above, which are mostly about a typed answer. */
+type Wording = Partial<Record<ErrorCode, string>>
+
+export const recordingWording: Wording = {
+  in_progress: 'We’re still writing down what you said.',
+  // The words were ready, but they never arrived and the server no longer has them.
+  request_conflict: 'We couldn’t get the words from that recording. Record again, or type your answer.',
+}
+
+export const listeningWording: Wording = {
+  in_progress: 'The sound isn’t ready yet.',
+  request_conflict: 'We couldn’t get the sound. Press Listen to the feedback again.',
+}
 
 export class ApiError extends Error {
   readonly code: ErrorCode
@@ -39,8 +52,8 @@ export class ApiError extends Error {
   readonly retryAfter: number | null
   readonly receivedAt = new Date()
 
-  constructor(code: ErrorCode, retryable: boolean, retryAfter: number | null = null) {
-    super(messages[code])
+  constructor(code: ErrorCode, retryable: boolean, retryAfter: number | null = null, wording: Wording = {}) {
+    super(wording[code] ?? messages[code])
     this.name = 'ApiError'
     this.code = code
     this.retryable = retryable
@@ -56,7 +69,7 @@ export function connectionError(cause: unknown) {
 
 /** Reads the error the server sent. Anything outside the contract, such as a
  *  proxy's own error page, becomes a general error instead of being shown. */
-export async function serverError(response: Response) {
+export async function serverError(response: Response, wording?: Wording) {
   const body: unknown = await response.json().catch(() => null)
   const error = body && typeof body === 'object' && 'error' in body ? body.error : null
 
@@ -64,7 +77,7 @@ export async function serverError(response: Response) {
     const { code, retryable } = error
     if (typeof code === 'string' && Object.hasOwn(messages, code) && typeof retryable === 'boolean') {
       const wait = response.headers.get('Retry-After') ?? ''
-      return new ApiError(code as ErrorCode, retryable, /^\d+$/.test(wait) ? Number(wait) : null)
+      return new ApiError(code as ErrorCode, retryable, /^\d+$/.test(wait) ? Number(wait) : null, wording)
     }
   }
   return response.status >= 502 ? new ApiError('unavailable', true) : new ApiError('bad_response', false)

@@ -18,14 +18,19 @@ from .store import Store
 class Services:
     """Expects a database that has been migrated and has a book."""
 
-    def __init__(self, path: Path, check: Checker, now: Callable[[], datetime] = lambda: datetime.now(UTC)):
+    def __init__(
+        self, path: Path, check: Checker, now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *, offline_demo: bool = False,
+    ):
+        """Use offline_demo only with a trusted local checker and a disposable database."""
         store = Store(path, now)
         self.sessions = SessionService(store)
         self.reading = ReadingService(store)
         self.challenges = ChallengeService(store)
-        self.assessment = AssessmentService(store, check)
+        self.assessment = AssessmentService(store, check, offline_demo=offline_demo)
         self.reviews = ReviewService(store)
-        voice = SarvamSpeech() if os.environ.get("SMRITI_LIVE_SPEECH") == "1" else None
+        live = not offline_demo and os.environ.get("SMRITI_LIVE_SPEECH") == "1"
+        voice = SarvamSpeech() if live else None
         self.speech = SpeechService(store, voice)
 
     @asynccontextmanager

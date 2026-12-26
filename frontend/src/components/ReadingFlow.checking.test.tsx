@@ -73,7 +73,7 @@ describe('while an answer is checked', () => {
     await startQuestion()
     await write('Cold')
     await checkAndAllow()
-    await screen.findByRole('alert')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your answer changed after it was sent. Check it again.')
 
     await press('Check answer')
     await heading(ONE_OF_TWO)

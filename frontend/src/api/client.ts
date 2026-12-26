@@ -1,4 +1,4 @@
-import { ApiError, connectionError, serverError } from './errors'
+import { ApiError, connectionError, listeningWording, recordingWording, serverError } from './errors'
 import type {
   AttemptInput,
   Bookmark,
@@ -28,10 +28,11 @@ type Call = {
   body?: object
   activityId?: string | null
   wait?: number
+  wording?: Parameters<typeof serverError>[1]
 }
 
 async function send<T>(
-  { method, path, body, activityId, wait = WAIT }: Call,
+  { method, path, body, activityId, wait = WAIT, wording }: Call,
   read: (response: Response) => Promise<T>,
 ): Promise<T> {
   const headers = new Headers()
@@ -47,7 +48,7 @@ async function send<T>(
       body: isForm ? body : body && JSON.stringify(body),
       signal: AbortSignal.timeout(wait),
     })
-    if (!response.ok) throw await serverError(response)
+    if (!response.ok) throw await serverError(response, wording)
     return await read(response)
   } catch (cause) {
     if (cause instanceof ApiError) throw cause
@@ -97,6 +98,7 @@ export function transcribe(audio: Blob, activityId: string) {
     body: form,
     activityId,
     wait: WAIT_FOR_SPEECH,
+    wording: recordingWording,
   })
 }
 
@@ -118,6 +120,7 @@ export const synthesize = (attemptId: string, activityId: string) =>
       body: { attempt_id: attemptId },
       activityId,
       wait: WAIT_FOR_SPEECH,
+      wording: listeningWording,
     },
     async (response) => {
       const audio = await response.blob()
