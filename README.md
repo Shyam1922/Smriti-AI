@@ -8,15 +8,16 @@ Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Book
 
 ## Status on 26 December 2026
 
-You can try the reading flow with sample data. It does not check real answers yet, and nothing calls Sarvam yet.
+You can try the reading flow with sample data. The app does not check real answers yet and sends nothing to Sarvam. The answer checker is separate for now. It has graded one made-up Hinglish answer with Sarvam 105B.
 
 | Part | State |
 |---|---|
 | Read a page, hide it, answer, see feedback, try again | Works with sample data |
 | Coming back to an open question, a due review or your saved page | Works with sample data |
-| Client for the planned API | The reading flow uses it for every step. Until the backend exists, the development server replies with example responses |
+| Client for the planned API | The reading flow uses it for every step. Until the backend server exists, the development server replies with example responses |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
-| Backend, answer checking and saved reviews | Not built yet |
+| Checking answers with Sarvam 105B | Built for the sample question and tried once. Not connected to the app yet |
+| Backend server and saved reviews | Not built yet |
 | Answering by voice and hearing feedback | Not built yet |
 
 ## How it works
@@ -27,7 +28,7 @@ You can try the reading flow with sample data. It does not check real answers ye
 4. **Try again.** Your earlier answer stays in the box, so you can add to it.
 5. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea or opened the book first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
-Sarvam's models are planned for checking answers against the book, turning speech into text and reading feedback aloud.
+To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. Sarvam's models are also planned for turning speech into text and reading feedback aloud.
 
 ## Run it on your computer
 
@@ -67,6 +68,9 @@ The built version needs the backend, so use `npm run dev` to try the app for now
 | [frontend/src/lib](frontend/src/lib) | The rules for what the cloth covers and how review times are shown |
 | [frontend/src/api](frontend/src/api) | The client for the planned API |
 | [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses during development |
+| [backend/app](backend/app) | The answer checker: the request to Sarvam 105B, the checks on its reply and the feedback |
+| [backend/tests](backend/tests) | Backend tests, which never call Sarvam |
+| [evals](evals) | A script that sends one sample answer to Sarvam 105B. It needs an API key, and each run can use paid credits |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |
 
 The frontend uses React, TypeScript, Vite and Tailwind CSS.
