@@ -1,0 +1,89 @@
+"""The typed-answer routes from contracts/api-contract.md, v0.3. Every rule lives in a service."""
+from fastapi import APIRouter, Depends, Request, Response
+
+from .errors import ServiceError
+from .requests import (
+    COOKIE,
+    AttemptInput,
+    BookmarkInput,
+    ChallengeInput,
+    ConsentInput,
+    NoInput,
+    SourceViewInput,
+    StudentCall,
+    check_origin,
+    page_number,
+    read_json,
+    send,
+    set_cookie,
+)
+
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin)])
+
+
+@router.post("/sessions")
+async def start_session(request: Request) -> Response:
+    await read_json(request, NoInput)
+    async with request.app.state.open_services() as services:
+        grant = await services.sessions.start(request.cookies.get(COOKIE))
+    response = send(grant.session, 201 if grant.created else 200)
+    set_cookie(response, grant.token, grant.session.expires_at)
+    return response
+
+
+@router.delete("/sessions/current")
+async def delete_session(request: Request) -> Response:
+    async with request.app.state.open_services() as services:
+        await services.sessions.delete_session(request.cookies.get(COOKIE))
+    response = Response(status_code=204)
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
+
+
+@router.put("/sessions/current/consent")
+async def set_consent(call: StudentCall) -> Response:
+    body = await read_json(call.request, ConsentInput)
+    return call.reply(await call.services.sessions.set_consent(call.ctx, body.text_assessment, body.speech))
+
+
+@router.get("/reader/open")
+async def open_reader(call: StudentCall) -> Response:
+    return call.reply(await call.services.reading.open_reader(call.ctx))
+
+
+@router.get("/books/{book_id}/pages/{page}")
+async def read_page(call: StudentCall, book_id: str, page: str) -> Response:
+    return call.reply(await call.services.reading.read_page(call.ctx, book_id, page_number(page)))
+
+
+@router.put("/bookmarks/{book_id}")
+async def save_bookmark(call: StudentCall, book_id: str) -> Response:
+    body = await read_json(call.request, BookmarkInput)
+    return call.reply(await call.services.reading.save_bookmark(call.ctx, book_id, body.page))
+
+
+@router.post("/challenges")
+async def create_challenge(call: StudentCall) -> Response:
+    body = await read_json(call.request, ChallengeInput)
+    grant = await call.services.challenges.create_challenge(call.ctx, body.book_id, body.page, body.review_of)
+    return call.reply(grant.challenge, 201 if grant.created else 200)
+
+
+@router.put("/challenges/{challenge_id}/source-view")
+async def mark_source_viewed(call: StudentCall, challenge_id: str) -> Response:
+    await read_json(call.request, SourceViewInput)
+    return call.reply(await call.services.challenges.mark_source_viewed(call.ctx, challenge_id))
+
+
+@router.post("/attempts")
+async def submit_attempt(call: StudentCall) -> Response:
+    body = await read_json(call.request, AttemptInput)
+    # Also checks the form of the request ID, because the activity ID was checked already.
+    if body.client_request_id != call.activity_id:
+        raise ServiceError("invalid_input")
+    return call.reply(await call.services.assessment.submit_attempt(call.ctx, **body.model_dump()))
+
+
+@router.get("/reviews/due")
+async def due_reviews(call: StudentCall) -> Response:
+    return call.reply(await call.services.reviews.due_reviews(call.ctx))
