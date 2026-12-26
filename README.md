@@ -13,7 +13,8 @@ You can try the reading flow with sample data. It does not check real answers ye
 | Part | State |
 |---|---|
 | Read a page, hide it, answer, see feedback, try again | Works with sample data |
-| Client for the planned API | Built and tested against example responses. The screens do not use it yet |
+| Client for the planned API | The reading flow uses it for every step. Until the backend exists, the development server replies with example responses |
+| Asking permission, waiting and error messages | Works. The permission wording is a draft |
 | Backend, answer checking and saved reviews | Not built yet |
 | Answering by voice and hearing feedback | Not built yet |
 
@@ -38,7 +39,9 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. The first answer you check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples.
+Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
+
+If you reload the page, your open question comes back. To start over, stop `npm run dev` and run it again.
 
 If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
 
@@ -53,6 +56,8 @@ npm test
 npm run build
 ```
 
+The built version needs the backend, so use `npm run dev` to try the app for now.
+
 ## What is in this repository
 
 | Folder | Contents |
@@ -60,6 +65,7 @@ npm run build
 | [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
 | [frontend/src/lib](frontend/src/lib) | The rules that decide what the cloth covers |
 | [frontend/src/api](frontend/src/api) | The client for the planned API |
+| [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses during development |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |
 
 The frontend uses React, TypeScript, Vite and Tailwind CSS.

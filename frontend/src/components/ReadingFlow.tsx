@@ -1,111 +1,302 @@
-import { useEffect, useRef, useState } from 'react'
-import { Feedback, type FeedbackResult } from './Feedback'
-import { Reader, type BookPage } from './Reader'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import * as api from '../api/client'
+import { ApiError } from '../api/errors'
+import type { Book, Consent, Feedback as Result, Opening, Page } from '../api/types'
+import { Feedback } from './Feedback'
+import { Permission } from './Permission'
+import { Reader } from './Reader'
 import { Recall } from './Recall'
+import { Status } from './Status'
 
-type ReadingFlowProps = {
-  title: string
-  titleLanguage: string
-  pages: [BookPage, ...BookPage[]]
-  question: string
-  questionLanguage: string
-  /** Stands in for the server. `previous` is the last result for this question. */
-  checkAnswer: (answer: string, previous: FeedbackResult | null) => FeedbackResult
-  /** Shown above every screen, for example to say that this is sample data. */
-  notice: string
+type Question = NonNullable<Opening['open_challenge']>
+
+type Opened = {
+  book: Book
+  /** Null while a question is open: its page stays hidden, so it isn't even loaded. */
+  page: Page | null
+  savedPage: number | null
+  question: Question | null
+  consent: Consent | null
 }
 
-/** Read a page, hide it, answer from memory, see feedback, then try again. */
-export function ReadingFlow({
-  title,
-  titleLanguage,
-  pages,
-  question,
-  questionLanguage,
-  checkAnswer,
-  notice,
-}: ReadingFlowProps) {
-  const [screen, setScreen] = useState<'reader' | 'recall' | 'feedback'>('reader')
-  const [number, setNumber] = useState(1)
-  const [savedPage, setSavedPage] = useState<number | null>(null)
-  // These three belong to the open question and stay until it is answered in full.
-  const [answer, setAnswer] = useState('')
-  const [sourceViewed, setSourceViewed] = useState(false)
-  const [result, setResult] = useState<FeedbackResult | null>(null)
+async function openBook(): Promise<Opened> {
+  const { consent } = await api.startSession()
+  const { book, bookmark, open_challenge } = await api.openReader()
+  const page = open_challenge ? null : await api.readPage(book.book_id, 1, null)
+  return { book, page, savedPage: bookmark?.page ?? null, question: open_challenge, consent }
+}
 
-  const container = useRef<HTMLDivElement>(null)
-  const shownScreen = useRef(screen)
+/** Every failed request is an ApiError. Anything else is a bug, so it isn't hidden. */
+function asApiError(cause: unknown) {
+  if (cause instanceof ApiError) return cause
+  throw cause
+}
 
-  // Each new screen starts at its top, with its heading read out first.
-  useEffect(() => {
-    if (shownScreen.current === screen) return
-    shownScreen.current = screen
-    container.current?.scrollIntoView()
-    container.current?.querySelector('h2')?.focus({ preventScroll: true })
-  }, [screen])
+type ReadingFlowProps = {
+  /** Shown above every screen, for example to say that this is sample data. */
+  notice?: string | undefined
+}
 
-  const page = pages[number - 1] ?? pages[0]
+/** Opens the book, then hands over to the session. A new session starts with
+ *  nothing carried over from the old one. */
+export function ReadingFlow({ notice }: ReadingFlowProps) {
+  const top = useRef<HTMLDivElement>(null)
+  const [opened, setOpened] = useState<Opened | null>(null)
+  const [visit, setVisit] = useState(1)
 
-  const startRecall = () => {
-    // A finished question is closed, so the next one starts with nothing carried over.
-    if (result && !result.retry_allowed) {
-      setAnswer('')
-      setSourceViewed(false)
-      setResult(null)
-    }
-    setScreen('recall')
-  }
-
-  const showInBook = () => {
-    setSourceViewed(true)
-    setScreen('reader')
+  const openAgain = () => {
+    setOpened(null)
+    setVisit(visit + 1)
   }
 
   return (
-    <div ref={container} className="flex flex-col gap-6">
-      <p className="text-soft">{notice}</p>
-
-      {screen === 'reader' && (
-        <Reader
-          title={title}
-          titleLanguage={titleLanguage}
-          page={page}
-          savedPage={savedPage}
-          onTurnPage={setNumber}
-          onSavePlace={() => setSavedPage(number)}
-          onAnswer={startRecall}
-        />
-      )}
-
-      {screen === 'recall' && (
-        <Recall
-          question={question}
-          questionLanguage={questionLanguage}
-          hint={result?.hint ? { text: result.hint, language: result.language } : null}
-          answer={answer}
-          onAnswerChange={setAnswer}
-          sourceViewed={sourceViewed}
-          onCheck={() => {
-            setResult(checkAnswer(answer, result))
-            setScreen('feedback')
-          }}
-          onShowInBook={showInBook}
-        />
-      )}
-
-      {screen === 'feedback' && result && (
-        <Feedback
-          question={question}
-          questionLanguage={questionLanguage}
-          answer={answer}
-          page={number}
-          pageText={page.text}
-          pageLanguage={page.language}
-          feedback={result}
-          onTryAgain={() => setScreen('recall')}
-          onShowInBook={showInBook}
-        />
+    <div ref={top} className="flex flex-col gap-6">
+      {notice && <p className="text-soft">{notice}</p>}
+      {opened ? (
+        // The page doesn't take the focus when it first loads, only after a press here.
+        <Session opened={opened} top={top} takeFocus={visit > 1} onNewSession={openAgain} />
+      ) : (
+        <OpeningBook key={visit} onOpen={setOpened} onTryAgain={openAgain} />
       )}
     </div>
+  )
+}
+
+type OpeningBookProps = { onOpen: (opened: Opened) => void; onTryAgain: () => void }
+
+function OpeningBook({ onOpen, onTryAgain }: OpeningBookProps) {
+  const [problem, setProblem] = useState<ApiError | null>(null)
+
+  useEffect(() => {
+    let wanted = true
+    const load = async () => {
+      try {
+        const opened = await openBook()
+        if (wanted) onOpen(opened)
+      } catch (cause) {
+        if (wanted) setProblem(asApiError(cause))
+      }
+    }
+    void load()
+    return () => {
+      wanted = false
+    }
+  }, [onOpen])
+
+  return (
+    <Status
+      waiting={problem ? '' : 'Opening your book…'}
+      problem={problem}
+      action={problem && { label: 'Try again', onPress: onTryAgain }}
+    />
+  )
+}
+
+type Screen = 'reader' | 'recall' | 'permission' | 'feedback'
+
+const CHECKING = 'Checking your answer…'
+
+type SessionProps = {
+  opened: Opened
+  top: RefObject<HTMLDivElement | null>
+  takeFocus: boolean
+  onNewSession: () => void
+}
+
+/** Read a page, hide it, answer from memory, see feedback, then try again.
+ *  Every step goes through the API, and a screen changes only when the server agrees. */
+function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
+  const { book } = opened
+  const [view, setView] = useState<{ screen: Screen; focus: boolean }>({
+    screen: opened.question ? 'recall' : 'reader',
+    focus: takeFocus,
+  })
+  const [consent, setConsent] = useState(opened.consent)
+  const [page, setPage] = useState(opened.page)
+  const [savedPage, setSavedPage] = useState(opened.savedPage)
+  const [question, setQuestion] = useState(opened.question)
+  // These two belong to the question and are cleared only when a new one arrives.
+  const [answer, setAnswer] = useState('')
+  const [result, setResult] = useState<Result | null>(null)
+  /** True when permission was asked for because the student pressed Check answer. */
+  const [checkNext, setCheckNext] = useState(false)
+
+  const [waiting, setWaiting] = useState('')
+  const [problem, setProblem] = useState<ApiError | null>(null)
+  const busy = useRef(false)
+  const unfinished = useRef(new Map<string, string>())
+
+  // Each new screen starts at its top, with its heading read out first.
+  useEffect(() => {
+    if (!view.focus) return
+    top.current?.scrollIntoView()
+    top.current?.querySelector('h2')?.focus({ preventScroll: true })
+  }, [view, top])
+
+  const go = (screen: Screen) => {
+    setProblem(null)
+    setView({ screen, focus: true })
+  }
+
+  /** For buttons that only change the screen. Like every other press, they wait their turn. */
+  const press = (screen: Screen) => {
+    if (!busy.current) go(screen)
+  }
+
+  /** Runs one action and says whether it worked. Another press is ignored until
+   *  it ends. After a passing problem, the same action (the same `name`) is sent
+   *  with the same ID, so the server can tell it from a new one. */
+  const act = async (name: string, message: string, action: (id: string) => Promise<void>) => {
+    if (busy.current) return false
+    busy.current = true
+    setWaiting(message)
+    setProblem(null)
+    const id = unfinished.current.get(name) ?? api.newActivityId()
+    unfinished.current.delete(name)
+    try {
+      await action(id)
+      return true
+    } catch (cause) {
+      const error = asApiError(cause)
+      if (error.retryable) unfinished.current.set(name, id)
+      setProblem(error)
+      return false
+    } finally {
+      busy.current = false
+      setWaiting('')
+    }
+  }
+
+  const turnPage = (number: number) =>
+    act(`page ${number}`, `Opening page ${number}…`, async (id) => setPage(await api.readPage(book.book_id, number, id)))
+
+  const savePlace = (number: number) =>
+    act(`save ${number}`, 'Saving your place…', async (id) => {
+      const bookmark = await api.saveBookmark(book.book_id, number, id)
+      setSavedPage(bookmark.page)
+    })
+
+  const startRecall = (number: number) =>
+    act(`question ${number}`, 'Getting your question…', async (id) => {
+      const next = await api.createChallenge({ book_id: book.book_id, page: number, review_of: null }, id)
+      // The server returns the open question again, or a new one once that is finished.
+      if (next.challenge_id !== question?.challenge_id) {
+        setAnswer('')
+        setResult(null)
+      }
+      setQuestion({ ...next, book_id: book.book_id, page: number })
+      go('recall')
+    })
+
+  const showInBook = (current: Question) =>
+    act(`book ${current.challenge_id}`, 'Opening the book…', async (id) => {
+      const finished = result !== null && !result.retry_allowed
+      if (!finished && !current.source_viewed) {
+        // Saved before the page appears. If this fails, the page stays hidden.
+        try {
+          await api.markSourceViewed(current.challenge_id, id)
+          setQuestion({ ...current, source_viewed: true })
+        } catch (cause) {
+          // A question finished elsewhere, such as in another tab, no longer hides its page.
+          if (asApiError(cause).code !== 'challenge_closed') throw cause
+        }
+      }
+      if (page?.page !== current.page) setPage(await api.readPage(book.book_id, current.page, id))
+      go('reader')
+    })
+
+  const check = (current: Question, allowed: boolean) => {
+    if (!allowed) {
+      setCheckNext(true)
+      press('permission')
+      return
+    }
+    const { challenge_id, source_viewed } = current
+    // The name holds everything that is sent, so only an unchanged answer reuses its ID.
+    void act(`check ${JSON.stringify([challenge_id, source_viewed, answer])}`, CHECKING, async (id) => {
+      const feedback = await api.submitAttempt({
+        challenge_id,
+        client_request_id: id,
+        answer,
+        source_viewed,
+        feedback_language: 'en',
+      })
+      // After a reload the page isn't here yet. Without it, everything stays under the cloth.
+      if (!page) setPage(await api.readPage(book.book_id, current.page, null).catch(() => null))
+      setResult(feedback)
+      go('feedback')
+    })
+  }
+
+  const savePermission = async (current: Question, choices: Consent) => {
+    const saved = await act(`permission ${JSON.stringify(choices)}`, 'Saving your choices…', async (id) => {
+      setConsent(await api.setConsent(choices, id))
+      go('recall')
+    })
+    if (saved && checkNext && choices.text_assessment) check(current, true)
+  }
+
+  const changePermission = () => {
+    setCheckNext(false)
+    press('permission')
+  }
+
+  const status = (
+    <Status
+      waiting={waiting}
+      problem={problem}
+      action={problem?.code === 'session_expired' ? { label: 'Start a new session', onPress: onNewSession } : null}
+    />
+  )
+
+  if (view.screen === 'reader' && page) {
+    return (
+      <Reader
+        title={book.title}
+        titleLanguage={book.language}
+        page={page}
+        savedPage={savedPage}
+        onTurnPage={(number) => void turnPage(number)}
+        onSavePlace={() => void savePlace(page.page)}
+        onAnswer={() => void startRecall(page.page)}
+        status={status}
+      />
+    )
+  }
+  if (!question) return status
+
+  if (view.screen === 'permission') {
+    return <Permission saved={consent} onSave={(choices) => void savePermission(question, choices)} status={status} />
+  }
+  if (view.screen === 'feedback' && result) {
+    return (
+      <Feedback
+        question={question.question}
+        questionLanguage={question.language}
+        answer={answer}
+        page={question.page}
+        pageText={page?.text ?? ''}
+        pageLanguage={page?.language ?? book.language}
+        feedback={result}
+        onTryAgain={() => press('recall')}
+        onShowInBook={() => void showInBook(question)}
+        status={status}
+      />
+    )
+  }
+  return (
+    <Recall
+      question={question.question}
+      questionLanguage={question.language}
+      hint={result?.hint ? { text: result.hint, language: result.language } : null}
+      answer={answer}
+      onAnswerChange={setAnswer}
+      sourceViewed={question.source_viewed}
+      checking={waiting === CHECKING}
+      onCheck={() => check(question, consent?.text_assessment ?? false)}
+      onShowInBook={() => void showInBook(question)}
+      status={status}
+      permission={consent && { allowed: consent.text_assessment, onChange: changePermission }}
+    />
   )
 }

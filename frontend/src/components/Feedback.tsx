@@ -22,6 +22,8 @@ type FeedbackProps = {
   feedback: FeedbackResult
   onTryAgain: () => void
   onShowInBook: () => void
+  /** What the app is waiting for, or what went wrong. */
+  status?: ReactNode
 }
 
 const statusLabels: Record<IdeaStatus, string> = {
@@ -72,6 +74,7 @@ export function Feedback({
   feedback,
   onTryAgain,
   onShowInBook,
+  status,
 }: FeedbackProps) {
   const { language, ideas, hint, retry_allowed } = feedback
 
@@ -131,6 +134,7 @@ export function Feedback({
         >
           Show in book
         </button>
+        {status}
       </div>
     </div>
   )

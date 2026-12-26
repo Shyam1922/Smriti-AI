@@ -14,6 +14,14 @@
 
   --font-book: 'Tiro Devanagari Hindi', serif;
   --font-ui: 'Hind', sans-serif;
+
+  /* A waiting message appears only if the wait is long enough to notice. */
+  --animate-late: late 0s 0.4s backwards;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 @layer base {

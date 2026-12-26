@@ -1,7 +1,8 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Cloth } from './Cloth'
 import { Hint } from './Hint'
+import { WarningIcon } from './Status'
 
 const LIMIT = 2000
 const COUNTER_STARTS_AT = 1800
@@ -16,8 +17,14 @@ type RecallProps = {
   onAnswerChange: (answer: string) => void
   /** True once the book was opened for this question, even before a reload. */
   sourceViewed: boolean
+  /** True while the answer is being checked. It can't be changed until that ends. */
+  checking?: boolean
   onCheck: () => void
   onShowInBook: () => void
+  /** What the app is waiting for, or what went wrong. */
+  status?: ReactNode
+  /** Whether answers may be checked. Null until the student has been asked. */
+  permission?: { allowed: boolean; onChange: () => void } | null
 }
 
 const characters = (count: number) => `${count} ${count === 1 ? 'character' : 'characters'}`
@@ -31,8 +38,11 @@ export function Recall({
   answer,
   onAnswerChange,
   sourceViewed,
+  checking = false,
   onCheck,
   onShowInBook,
+  status,
+  permission = null,
 }: RecallProps) {
   const id = useId()
   const answerBox = useRef<HTMLTextAreaElement>(null)
@@ -80,6 +90,7 @@ export function Recall({
             id={`${id}-answer`}
             rows={4}
             value={answer}
+            readOnly={checking}
             onChange={(event) => {
               setShowProblem(false)
               onAnswerChange(event.target.value)
@@ -98,16 +109,7 @@ export function Recall({
           <p id={`${id}-problem`} className="mt-2 flex gap-2 font-medium empty:hidden">
             {showProblem && (
               <>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  className="stroke-bottle size-6 shrink-0"
-                >
-                  <path d="M12 2.5 22.5 21h-21zM12 10v5m0 3v.1" strokeLinejoin="round" />
-                </svg>
+                <WarningIcon />
                 {problem}
               </>
             )}
@@ -120,9 +122,15 @@ export function Recall({
           </output>
         </div>
 
-        <button type="submit" className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white">
+        {/* Not `disabled`, which would drop the keyboard focus while the student waits. */}
+        <button
+          type="submit"
+          aria-disabled={checking}
+          className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white aria-disabled:cursor-default aria-disabled:opacity-60"
+        >
           Check answer
         </button>
+        {status}
       </form>
 
       <div className="flex flex-col gap-3">
@@ -140,6 +148,17 @@ export function Recall({
           Show in book
         </button>
       </div>
+
+      {permission && (
+        <div>
+          {!permission.allowed && (
+            <p className="text-soft">You chose not to have your answers checked. You can still read the book.</p>
+          )}
+          <button type="button" onClick={permission.onChange} className="min-h-12 cursor-pointer underline">
+            Change what you share
+          </button>
+        </div>
+      )}
     </div>
   )
 }

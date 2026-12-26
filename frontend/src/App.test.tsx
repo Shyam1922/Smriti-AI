@@ -1,7 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
+import { connectTestServer } from './test-server'
+
+beforeEach(() => void connectTestServer())
+afterEach(() => vi.unstubAllGlobals())
 
 test('each sample shows its own screen, and hidden ones show no book text', async () => {
   const user = userEvent.setup()
@@ -11,7 +15,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
 
   for (const radio of screen.getAllByRole<HTMLInputElement>('radio')) {
     await user.click(radio)
-    const heading = within(screenArea).getByRole('heading').textContent
+    const { textContent: heading } = await within(screenArea).findByRole('heading')
     const bookText = screenArea.querySelector('.font-book') ? 'text' : 'cloth only'
     seen.push(`${radio.labels?.[0]?.textContent}: ${heading} (${bookText})`)
   }
@@ -82,16 +86,18 @@ test('the sample book turns pages, and each sample opens at its own place', asyn
 test('the whole flow says it is sample data, and shows a partial result before a full one', async () => {
   const user = userEvent.setup()
   render(<App />)
-  const press = (name: string) => user.click(screen.getByRole('button', { name }))
+  const press = async (name: string) => user.click(await screen.findByRole('button', { name }))
   expect(screen.getByText(/^Sample data: nothing reads your answer/)).toBeInTheDocument()
 
   await press('Next page')
   await press('Hide the page and answer')
-  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Cold')
+  await user.type(await screen.findByRole('textbox', { name: 'Your answer' }), 'Cold')
   await press('Check answer')
-  expect(screen.getByRole('heading', { name: 'You remembered 1 of 2 ideas' })).toBeInTheDocument()
+  await user.click(await screen.findByRole('checkbox', { name: 'Check my written answers' }))
+  await press('Save my choices')
+  expect(await screen.findByRole('heading', { name: 'You remembered 1 of 2 ideas' })).toBeInTheDocument()
 
   await press('Try again')
   await press('Check answer')
-  expect(screen.getByRole('heading', { name: 'You remembered every idea' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'You remembered every idea' })).toBeInTheDocument()
 })

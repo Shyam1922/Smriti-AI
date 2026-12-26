@@ -278,13 +278,11 @@ export function App() {
       <section aria-label="Sample screen">
         {'flow' in selected ? (
           <ReadingFlow
-            title={firstReader.title}
-            titleLanguage="en"
-            pages={firstReader.pages}
-            question={seedQuestion}
-            questionLanguage="en"
-            checkAnswer={(_answer, previous) => (previous ? allRemembered.feedback : oneRemembered.feedback)}
-            notice="Sample data: nothing reads your answer. The first check always shows 1 of 2 ideas, and the second shows every idea."
+            notice={
+              import.meta.env.VITE_SAMPLE_DATA
+                ? 'Sample data: nothing reads your answer, and nothing is sent to Sarvam. The first check always shows 1 of 2 ideas, and the second shows every idea.'
+                : undefined
+            }
           />
         ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />

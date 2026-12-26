@@ -1,172 +1,150 @@
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
-import type { FeedbackResult } from './Feedback'
-import { ReadingFlow } from './ReadingFlow'
+import { screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import {
+  ALL,
+  answerBox,
+  ATTEMPTS,
+  button,
+  heading,
+  HINT,
+  MARKER,
+  ONE_OF_TWO,
+  openFlow,
+  PAGE_TWO,
+  PERMISSION,
+  QUESTION,
+  TITLE,
+} from '../test-flow'
 
-const question = 'Why do seed banks test seeds?'
-const pageText = 'Cool storage slows ageing. Staff test the seeds.'
+afterEach(() => vi.unstubAllGlobals())
 
-const result = (complete: boolean): FeedbackResult => ({
-  language: 'en',
-  result: complete ? 'complete' : 'partial',
-  ideas: [
-    {
-      idea_id: 'i1',
-      status: 'covered',
-      message: 'You explained storage.',
-      evidence: { page: 2, start: 0, end: 26, excerpt: 'Cool storage slows ageing.' },
-    },
-    {
-      idea_id: 'i2',
-      status: complete ? 'covered' : 'missing',
-      message: 'Message about testing.',
-      evidence: { page: 2, start: 27, end: 48, excerpt: 'Staff test the seeds.' },
-    },
-  ],
-  hint: complete ? null : 'How do they know the seeds still work?',
-  retry_allowed: !complete,
-})
+const noticeIsShown = () => expect(screen.getByText('Sample data')).toBeInTheDocument()
 
-function start() {
-  const checkAnswer = vi.fn((_answer: string, previous: FeedbackResult | null) => result(previous !== null))
-  const page = { total_pages: 2, language: 'en' }
-  const { container } = render(
-    <ReadingFlow
-      title="The Science of Seeds"
-      titleLanguage="en"
-      pages={[
-        { ...page, page: 1, text: 'The first page.', recall_available: false },
-        { ...page, page: 2, text: pageText, recall_available: true },
-      ]}
-      question={question}
-      questionLanguage="en"
-      checkAnswer={checkAnswer}
-      notice="Sample data"
-    />,
-  )
-  const user = userEvent.setup()
-  return {
-    container,
-    checkAnswer,
-    press: (name: string) => user.click(screen.getByRole('button', { name })),
-    write: (text: string) => user.type(answerBox(), text),
-  }
-}
-
-const answerBox = () => screen.getByRole('textbox', { name: 'Your answer' })
-const hint = () => screen.queryByText('How do they know the seeds still work?')
-const headingHasFocus = (name: string) => expect(screen.getByRole('heading', { name })).toHaveFocus()
-const bookNote = () => screen.getByRole('button', { name: 'Show in book' })
-
-test('a student reads, answers, uses the hint and adds to the same answer', async () => {
-  const { press, write, checkAnswer } = start()
-
-  await press('Next page')
-  await press('Hide the page and answer')
-  expect(hint()).not.toBeInTheDocument()
+test('a student reads, answers, gives permission once, uses the hint and remembers everything', async () => {
+  const { startQuestion, write, checkAndAllow, press, attempts, server } = openFlow()
+  await startQuestion()
+  expect(screen.queryByText(HINT)).not.toBeInTheDocument()
   await write('Cold storage')
-  await press('Check answer')
-  expect(screen.getByRole('heading', { name: 'You remembered 1 of 2 ideas' })).toBeInTheDocument()
-  expect(checkAnswer).toHaveBeenLastCalledWith('Cold storage', null)
+  await checkAndAllow()
+
+  await heading(ONE_OF_TWO)
+  expect(server.sentTo('PUT /sessions/current/consent')).toMatchObject([
+    { body: { text_assessment: true, speech: false } },
+  ])
 
   await press('Try again')
-  expect(hint()).toBeInTheDocument()
+  expect(screen.getByText(HINT)).toBeInTheDocument()
   expect(answerBox()).toHaveValue('Cold storage')
   await write(' and tests')
   await press('Check answer')
-  expect(screen.getByRole('heading', { name: 'You remembered every idea' })).toBeInTheDocument()
-  expect(checkAnswer).toHaveBeenLastCalledWith('Cold storage and tests', result(false))
+
+  await heading(ALL)
+  expect(attempts()).toMatchObject([
+    { challenge_id: 'q1', answer: 'Cold storage', source_viewed: false, feedback_language: 'en' },
+    { challenge_id: 'q1', answer: 'Cold storage and tests', source_viewed: false, feedback_language: 'en' },
+  ])
+  expect(server.sentTo('PUT /sessions/current/consent')).toHaveLength(1)
+})
+
+test('only what the student does on purpose keeps the session alive', async () => {
+  const { startQuestion, write, checkAndAllow, press, server, attempts } = openFlow()
+  await startQuestion()
+  await write('Cold')
+  await checkAndAllow()
+  await press('Show in book')
+  await press('Save my place')
+  await screen.findByText('Your place is saved on page 2.')
+
+  for (const route of ['POST /sessions', 'GET /reader/open', 'GET /books/seed/pages/1']) {
+    expect(server.sentTo(route)).toMatchObject([{ id: null }])
+  }
+  const deliberate = [
+    'GET /books/seed/pages/2',
+    'POST /challenges',
+    'PUT /sessions/current/consent',
+    ATTEMPTS,
+    MARKER,
+    'PUT /bookmarks/seed',
+  ].flatMap(server.sentTo)
+  expect(deliberate).toHaveLength(6)
+  expect(new Set(deliberate.map(({ id }) => id)).size).toBe(6)
+  expect(deliberate.every(({ id }) => id)).toBe(true)
+
+  expect(server.sentTo(ATTEMPTS)[0]?.id).toBe(attempts()[0]?.client_request_id)
 })
 
 test('the page text is gone while the student answers, on the first try and on a retry', async () => {
-  const { container, press, write } = start()
-  await press('Next page')
-  expect(container.innerHTML).toContain('Cool storage')
-
-  await press('Hide the page and answer')
-  expect(container.innerHTML).not.toMatch(/Cool storage|Staff test/)
+  const { container, startQuestion, write, checkAndAllow, press } = openFlow()
+  await startQuestion()
+  expect(container.innerHTML).not.toMatch(PAGE_TWO)
 
   await write('Cold')
-  await press('Check answer')
+  await checkAndAllow()
+  await heading(ONE_OF_TWO)
+  expect(container.innerHTML).toContain('cool and dry')
+  expect(container.innerHTML).not.toMatch(/Staff periodically|fresh crop/)
+
   await press('Try again')
-  expect(container.innerHTML).not.toMatch(/Cool storage|Staff test/)
-})
-
-test.each([
-  ['before answering', false],
-  ['after feedback', true],
-])('opening the book %s is remembered, and the draft is kept', async (_name, checkFirst) => {
-  const { press, write } = start()
-  await press('Next page')
-  await press('Hide the page and answer')
-  expect(bookNote()).toHaveAccessibleDescription(/If you open the book first/)
-  await write('Cold')
-  if (checkFirst) await press('Check answer')
-
-  await press('Show in book')
-  expect(screen.getByText(pageText)).toBeInTheDocument()
-
-  await press('Hide the page and answer')
-  expect(answerBox()).toHaveValue('Cold')
-  expect(bookNote()).toHaveAccessibleDescription(/You opened the book for this question/)
-  expect(hint() !== null).toBe(checkFirst)
+  expect(container.innerHTML).not.toMatch(PAGE_TWO)
 })
 
 test('after every idea is remembered, the next question starts fresh', async () => {
-  const { press, write, checkAnswer } = start()
-  await press('Next page')
-  await press('Hide the page and answer')
+  const { startQuestion, write, checkAndAllow, press, attempts, server } = openFlow()
+  await startQuestion()
   await write('Cold')
-  await press('Check answer')
+  await checkAndAllow()
   await press('Try again')
   await press('Check answer')
-  await press('Show in book')
-  await press('Hide the page and answer')
+  await heading(ALL)
 
+  // The question is finished, so opening the book no longer counts as help.
+  await press('Show in book')
+  await screen.findByText(PAGE_TWO)
+  expect(server.sentTo(MARKER)).toEqual([])
+
+  await press('Hide the page and answer')
+  await heading(QUESTION)
   expect(answerBox()).toHaveValue('')
-  expect(hint()).not.toBeInTheDocument()
-  expect(bookNote()).toHaveAccessibleDescription(/If you open the book first/)
+  expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  expect(button('Show in book')).toHaveAccessibleDescription(/If you open the book first/)
 
   await write('New')
   await press('Check answer')
-  expect(checkAnswer).toHaveBeenLastCalledWith('New', null)
+  await heading(ONE_OF_TWO)
+  expect(attempts().at(-1)).toMatchObject({ challenge_id: 'q2', answer: 'New' })
 })
 
 test('each new screen puts the student at its heading, but the first one does not take focus', async () => {
-  const { press, write } = start()
+  const { startQuestion, write, press, user } = openFlow()
+  await heading(TITLE)
   expect(document.body).toHaveFocus()
 
-  await press('Next page')
-  await press('Hide the page and answer')
-  headingHasFocus(question)
+  await startQuestion()
+  expect(await heading(QUESTION)).toHaveFocus()
 
   await write('Cold')
   await press('Check answer')
-  headingHasFocus('You remembered 1 of 2 ideas')
+  expect(await heading(PERMISSION)).toHaveFocus()
+
+  await user.click(screen.getByRole('checkbox', { name: 'Check my written answers' }))
+  await press('Save my choices')
+  expect(await heading(ONE_OF_TWO)).toHaveFocus()
 
   await press('Show in book')
-  headingHasFocus('The Science of Seeds')
-})
-
-test('a saved place survives answering', async () => {
-  const { press } = start()
-  await press('Save my place')
-  await press('Next page')
-  await press('Hide the page and answer')
-  await press('Show in book')
-
-  expect(screen.getByText('Your place is saved on page 1.')).toBeInTheDocument()
-  expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+  expect(await heading(TITLE)).toHaveFocus()
 })
 
 test('the sample notice stays above every screen', async () => {
-  const { press, write } = start()
-  expect(screen.getByText('Sample data')).toBeInTheDocument()
-  await press('Next page')
-  await press('Hide the page and answer')
-  expect(screen.getByText('Sample data')).toBeInTheDocument()
+  const { startQuestion, write, press, user } = openFlow()
+  noticeIsShown()
+  await startQuestion()
+  noticeIsShown()
   await write('Cold')
   await press('Check answer')
-  expect(screen.getByText('Sample data')).toBeInTheDocument()
+  await heading(PERMISSION)
+  noticeIsShown()
+  await user.click(screen.getByRole('checkbox', { name: 'Check my written answers' }))
+  await press('Save my choices')
+  await heading(ONE_OF_TWO)
+  noticeIsShown()
 })

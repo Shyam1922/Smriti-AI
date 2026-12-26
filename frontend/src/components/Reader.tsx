@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 /** One page of a book, as the server sends it. */
 export type BookPage = {
@@ -19,13 +19,24 @@ type ReaderProps = {
   onTurnPage: (page: number) => void
   onSavePlace: () => void
   onAnswer: () => void
+  /** What the app is waiting for, or what went wrong. */
+  status?: ReactNode
 }
 
 const button = 'min-h-12 cursor-pointer rounded-full px-4'
 const mainButton = `${button} bg-bottle text-white`
 const otherButton = `${button} border-bottle border-2`
 
-export function Reader({ title, titleLanguage, page, savedPage, onTurnPage, onSavePlace, onAnswer }: ReaderProps) {
+export function Reader({
+  title,
+  titleLanguage,
+  page,
+  savedPage,
+  onTurnPage,
+  onSavePlace,
+  onAnswer,
+  status,
+}: ReaderProps) {
   const { page: number, total_pages, language, text, recall_available } = page
   const pageLine = useRef<HTMLParagraphElement>(null)
   const shownPage = useRef(number)
@@ -83,6 +94,7 @@ export function Reader({ title, titleLanguage, page, savedPage, onTurnPage, onSa
         <output className="text-soft min-h-6">
           {savedPage !== null && `Your place is saved on page ${savedPage}.`}
         </output>
+        {status}
       </div>
     </div>
   )
