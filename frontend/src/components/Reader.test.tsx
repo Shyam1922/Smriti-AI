@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { Reader } from './Reader'
 
-type Options = { start?: number; total?: number; recall?: boolean; saved?: number | null; pageArrives?: boolean }
+type Options = { start?: number; total?: number; recall?: boolean; saved?: number | null; pageArrives?: boolean; hidden?: number }
 
-function show({ start = 1, total = 3, recall = false, saved = null, pageArrives = true }: Options = {}) {
+function show({ start = 1, total = 3, recall = false, saved = null, pageArrives = true, hidden }: Options = {}) {
   const onTurnPage = vi.fn<(page: number) => void>()
   const onAnswer = vi.fn<() => void>()
+  const onContinue = vi.fn<() => void>()
   function Parent() {
     const [number, setNumber] = useState(start)
     const [savedPage, setSavedPage] = useState(saved)
@@ -30,11 +31,13 @@ function show({ start = 1, total = 3, recall = false, saved = null, pageArrives 
         }}
         onSavePlace={() => setSavedPage(number)}
         onAnswer={onAnswer}
+        hiddenPage={hidden}
+        onContinue={onContinue}
       />
     )
   }
   render(<Parent />)
-  return { user: userEvent.setup(), onTurnPage, onAnswer }
+  return { user: userEvent.setup(), onTurnPage, onAnswer, onContinue }
 }
 
 const press = (name: string) => screen.getByRole('button', { name })
@@ -104,4 +107,25 @@ test('saving a place is confirmed, and the saved page stays correct after turnin
 
   await user.click(press('Save my place'))
   expect(status).toHaveTextContent('Your place is saved on page 2.')
+})
+
+test.each<[string, number, string[]]>([
+  ['after this one', 3, ['Previous page', 'Show page 3']],
+  ['before this one', 1, ['Show page 1', 'Next page']],
+])('a hidden page %s is named, explained and still reachable', async (_name, hidden, names) => {
+  const { user, onTurnPage, onContinue } = show({ start: 2, hidden })
+  const offered = screen.getAllByRole('button').map((button) => button.textContent)
+  expect(offered.filter((name) => / page/.test(name))).toEqual(names)
+  expect(press(`Show page ${hidden}`)).toHaveAccessibleDescription(/is hidden while its question is open/)
+
+  await user.click(press('Continue the question'))
+  expect(onContinue).toHaveBeenCalledOnce()
+  await user.click(press(`Show page ${hidden}`))
+  expect(onTurnPage).toHaveBeenLastCalledWith(hidden)
+})
+
+test('a hidden page further away changes nothing here', () => {
+  show({ start: 1, hidden: 3 })
+  expect(press('Next page')).not.toHaveAccessibleDescription()
+  expect(screen.queryByRole('button', { name: 'Continue the question' })).not.toBeInTheDocument()
 })

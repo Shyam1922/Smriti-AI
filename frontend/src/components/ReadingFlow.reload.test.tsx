@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { button, heading, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION } from '../test-flow'
+import { button, heading, MARKER, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -10,7 +10,8 @@ describe('after a reload', () => {
     await startQuestion()
     const loads = server.sentTo('GET /books/seed/pages/2').length
 
-    const { container, write, checkAndAllow } = reload()
+    const { container, press, write, checkAndAllow } = reload()
+    await press('Continue the question')
     await heading(QUESTION)
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
     expect(server.sentTo('GET /books/seed/pages/2')).toHaveLength(loads)
@@ -28,7 +29,8 @@ describe('after a reload', () => {
     const { startQuestion, reload, server } = openFlow()
     await startQuestion()
 
-    const { container, write, checkAndAllow } = reload()
+    const { container, press, write, checkAndAllow } = reload()
+    await press('Continue the question')
     await heading(QUESTION)
     server.refuseOnce('GET /books/seed/pages/2', 'unavailable')
     await write('Cold')
@@ -47,6 +49,7 @@ describe('after a reload', () => {
     await screen.findByText(PAGE_TWO)
 
     const after = reload()
+    await after.press('Continue the question')
     await heading(QUESTION)
     expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
     await after.press('Show in book')
@@ -58,6 +61,7 @@ describe('after a reload', () => {
     await startQuestion()
 
     const { container, write, checkAndAllow, press, attempts } = reload()
+    await press('Continue the question')
     await heading(QUESTION)
     server.refuseOnce('GET /books/seed/pages/2', 'unavailable')
     await press('Show in book')
@@ -71,15 +75,19 @@ describe('after a reload', () => {
     expect(attempts()).toMatchObject([{ source_viewed: true }])
   })
 
-  test('a saved place is still shown', async () => {
-    const { press, reload } = openFlow()
+  test('a saved place is offered, and opens as a choice of the student', async () => {
+    const { press, reload, server } = openFlow()
     await press('Next page')
     await screen.findByText(PAGE_TWO)
     await press('Save my place')
     await screen.findByText('Your place is saved on page 2.')
 
-    reload()
-    expect(await screen.findByText('Your place is saved on page 2.')).toBeInTheDocument()
-    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    const { container, press: pressAfter } = reload()
+    expect(await screen.findByText('Your place is saved on page 2')).toBeInTheDocument()
+    expect(container.innerHTML).not.toMatch(PAGE_TWO)
+    await pressAfter('Go to page 2')
+    expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
+    expect(server.sentTo('GET /books/seed/pages/2').at(-1)?.id).not.toBeNull()
+    expect(server.sentTo(MARKER)).toHaveLength(0)
   })
 })

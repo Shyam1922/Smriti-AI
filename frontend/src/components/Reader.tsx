@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { HiddenPageNote } from './HiddenPageNote'
 
 /** One page of a book, as the server sends it. */
 export type BookPage = {
@@ -19,6 +20,10 @@ type ReaderProps = {
   onTurnPage: (page: number) => void
   onSavePlace: () => void
   onAnswer: () => void
+  /** The page of an open question, when opening it would count as help. */
+  hiddenPage?: number | null
+  /** Goes back to that open question. */
+  onContinue?: () => void
   /** What the app is waiting for, or what went wrong. */
   status?: ReactNode
 }
@@ -35,9 +40,12 @@ export function Reader({
   onTurnPage,
   onSavePlace,
   onAnswer,
+  hiddenPage = null,
+  onContinue,
   status,
 }: ReaderProps) {
   const { page: number, total_pages, language, text, recall_available } = page
+  const noteId = useId()
   const pageLine = useRef<HTMLParagraphElement>(null)
   const shownPage = useRef(number)
 
@@ -48,6 +56,18 @@ export function Reader({
     shownPage.current = number
     pageLine.current?.focus()
   }, [number])
+
+  const nextToHidden = hiddenPage === number - 1 || hiddenPage === number + 1
+  const turnButton = (target: number, label: string, className: string) => (
+    <button
+      type="button"
+      onClick={() => onTurnPage(target)}
+      aria-describedby={target === hiddenPage ? noteId : undefined}
+      className={`${className} flex-1`}
+    >
+      {target === hiddenPage ? `Show page ${target}` : label}
+    </button>
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,22 +90,19 @@ export function Reader({
             Hide the page and answer
           </button>
         )}
+        {nextToHidden && (
+          <>
+            <button type="button" onClick={onContinue} className={recall_available ? otherButton : mainButton}>
+              Continue the question
+            </button>
+            <HiddenPageNote id={noteId} page={hiddenPage} />
+          </>
+        )}
         {total_pages > 1 && (
           <nav aria-label="Pages" className="flex gap-3">
-            {number > 1 && (
-              <button type="button" onClick={() => onTurnPage(number - 1)} className={`${otherButton} flex-1`}>
-                Previous page
-              </button>
-            )}
-            {number < total_pages && (
-              <button
-                type="button"
-                onClick={() => onTurnPage(number + 1)}
-                className={`${recall_available ? otherButton : mainButton} flex-1`}
-              >
-                Next page
-              </button>
-            )}
+            {number > 1 && turnButton(number - 1, 'Previous page', otherButton)}
+            {number < total_pages &&
+              turnButton(number + 1, 'Next page', recall_available || nextToHidden ? otherButton : mainButton)}
           </nav>
         )}
         <button type="button" onClick={onSavePlace} className={otherButton}>

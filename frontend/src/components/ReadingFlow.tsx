@@ -1,29 +1,43 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { ApiError } from '../api/errors'
-import type { Book, Consent, Feedback as Result, Opening, Page } from '../api/types'
+import type { Book, Consent, DueReview, Feedback as Result, Opening, Page } from '../api/types'
 import { Feedback } from './Feedback'
 import { Permission } from './Permission'
 import { Reader } from './Reader'
 import { Recall } from './Recall'
+import { Resume } from './Resume'
 import { Status } from './Status'
 
 type Question = NonNullable<Opening['open_challenge']>
 
 type Opened = {
   book: Book
-  /** Null while a question is open: its page stays hidden, so it isn't even loaded. */
+  /** Null for a student who comes back. No book text is loaded before they choose. */
   page: Page | null
   savedPage: number | null
+  review: DueReview | null
+  nextReview: string | null
   question: Question | null
   consent: Consent | null
 }
 
 async function openBook(): Promise<Opened> {
   const { consent } = await api.startSession()
-  const { book, bookmark, open_challenge } = await api.openReader()
-  const page = open_challenge ? null : await api.readPage(book.book_id, 1, null)
-  return { book, page, savedPage: bookmark?.page ?? null, question: open_challenge, consent }
+  const { book, bookmark, open_challenge, due_reviews, next_review_at } = await api.openReader()
+  // The sample book has one question, so at most one review is due. The server sends the oldest first.
+  const review = due_reviews[0] ?? null
+  const isReturning = open_challenge || review || bookmark
+  return {
+    book,
+    page: isReturning ? null : await api.readPage(book.book_id, 1, null),
+    savedPage: bookmark?.page ?? null,
+    review,
+    // A review that is due has its own card, so only a later one needs a time.
+    nextReview: review ? null : next_review_at,
+    question: open_challenge,
+    consent,
+  }
 }
 
 /** Every failed request is an ApiError. Anything else is a bug, so it isn't hidden. */
@@ -92,7 +106,7 @@ function OpeningBook({ onOpen, onTryAgain }: OpeningBookProps) {
   )
 }
 
-type Screen = 'reader' | 'recall' | 'permission' | 'feedback'
+type Screen = 'resume' | 'reader' | 'recall' | 'permission' | 'feedback'
 
 const CHECKING = 'Checking your answer…'
 
@@ -108,12 +122,14 @@ type SessionProps = {
 function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
   const { book } = opened
   const [view, setView] = useState<{ screen: Screen; focus: boolean }>({
-    screen: opened.question ? 'recall' : 'reader',
+    screen: opened.page ? 'reader' : 'resume',
     focus: takeFocus,
   })
   const [consent, setConsent] = useState(opened.consent)
   const [page, setPage] = useState(opened.page)
   const [savedPage, setSavedPage] = useState(opened.savedPage)
+  /** The review that is due, until it is answered. */
+  const [review, setReview] = useState(opened.review)
   const [question, setQuestion] = useState(opened.question)
   // These two belong to the question and are cleared only when a new one arrives.
   const [answer, setAnswer] = useState('')
@@ -167,8 +183,17 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
     }
   }
 
-  const turnPage = (number: number) =>
-    act(`page ${number}`, `Opening page ${number}…`, async (id) => setPage(await api.readPage(book.book_id, number, id)))
+  const isFinished = result !== null && !result.retry_allowed
+  /** The page that may only be opened after saving that the student looked. */
+  const hiddenPage = question && !question.source_viewed && !isFinished ? question.page : null
+
+  const openPage = (number: number) => {
+    if (question && number === hiddenPage) return showInBook(question)
+    return act(`page ${number}`, `Opening page ${number}…`, async (id) => {
+      setPage(await api.readPage(book.book_id, number, id))
+      if (view.screen !== 'reader') go('reader')
+    })
+  }
 
   const savePlace = (number: number) =>
     act(`save ${number}`, 'Saving your place…', async (id) => {
@@ -176,9 +201,14 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
       setSavedPage(bookmark.page)
     })
 
-  const startRecall = (number: number) =>
-    act(`question ${number}`, 'Getting your question…', async (id) => {
-      const next = await api.createChallenge({ book_id: book.book_id, page: number, review_of: null }, id)
+  const startRecall = (number: number) => {
+    const review_of = review?.page === number ? review.challenge_id : null
+    return act(`question ${number} ${review_of}`, 'Getting your question…', async (id) => {
+      const next = await api.createChallenge({ book_id: book.book_id, page: number, review_of }, id).catch((cause) => {
+        // Already answered elsewhere, such as in another tab. Practising is still possible.
+        if (asApiError(cause).code === 'review_not_due') setReview(null)
+        throw cause
+      })
       // The server returns the open question again, or a new one once that is finished.
       if (next.challenge_id !== question?.challenge_id) {
         setAnswer('')
@@ -187,11 +217,12 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
       setQuestion({ ...next, book_id: book.book_id, page: number })
       go('recall')
     })
+  }
 
   const showInBook = (current: Question) =>
     act(`book ${current.challenge_id}`, 'Opening the book…', async (id) => {
-      const finished = result !== null && !result.retry_allowed
-      if (!finished && !current.source_viewed) {
+      let closedElsewhere = false
+      if (current.page === hiddenPage) {
         // Saved before the page appears. If this fails, the page stays hidden.
         try {
           await api.markSourceViewed(current.challenge_id, id)
@@ -199,9 +230,11 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
         } catch (cause) {
           // A question finished elsewhere, such as in another tab, no longer hides its page.
           if (asApiError(cause).code !== 'challenge_closed') throw cause
+          closedElsewhere = true
         }
       }
       if (page?.page !== current.page) setPage(await api.readPage(book.book_id, current.page, id))
+      if (closedElsewhere) setQuestion(null)
       go('reader')
     })
 
@@ -221,9 +254,12 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
         source_viewed,
         feedback_language: 'en',
       })
-      // After a reload the page isn't here yet. Without it, everything stays under the cloth.
-      if (!page) setPage(await api.readPage(book.book_id, current.page, null).catch(() => null))
+      // The passage may not be here yet, as after a reload. Without it, everything stays under the cloth.
+      if (page?.page !== current.page) {
+        setPage(await api.readPage(book.book_id, current.page, null).catch(() => null))
+      }
       setResult(feedback)
+      setReview(null)
       go('feedback')
     })
   }
@@ -249,6 +285,23 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
     />
   )
 
+  if (view.screen === 'resume') {
+    return (
+      <Resume
+        title={book.title}
+        titleLanguage={book.language}
+        reviewPage={review?.page ?? null}
+        question={question && { text: question.question, language: question.language }}
+        savedPage={savedPage}
+        hiddenPage={hiddenPage}
+        nextReview={opened.nextReview}
+        onReview={() => review && void startRecall(review.page)}
+        onContinue={() => question && void startRecall(question.page)}
+        onOpenPage={(number) => void openPage(number)}
+        status={status}
+      />
+    )
+  }
   if (view.screen === 'reader' && page) {
     return (
       <Reader
@@ -256,9 +309,11 @@ function Session({ opened, top, takeFocus, onNewSession }: SessionProps) {
         titleLanguage={book.language}
         page={page}
         savedPage={savedPage}
-        onTurnPage={(number) => void turnPage(number)}
+        onTurnPage={(number) => void openPage(number)}
         onSavePlace={() => void savePlace(page.page)}
         onAnswer={() => void startRecall(page.page)}
+        hiddenPage={hiddenPage}
+        onContinue={() => question && void startRecall(question.page)}
         status={status}
       />
     )

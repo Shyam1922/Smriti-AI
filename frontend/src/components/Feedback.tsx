@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
+import { reviewLabel } from '../lib/reviewTime'
 import { Hint } from './Hint'
 import { Passage } from './Passage'
 
@@ -10,6 +11,8 @@ export type FeedbackResult = {
   ideas: (AssessedIdea & { message: string })[]
   hint: string | null
   retry_allowed: boolean
+  /** Null when no review is planned yet, as after a first unclear answer. */
+  next_review_at: string | null
 }
 
 type FeedbackProps = {
@@ -76,7 +79,7 @@ export function Feedback({
   onShowInBook,
   status,
 }: FeedbackProps) {
-  const { language, ideas, hint, retry_allowed } = feedback
+  const { language, ideas, hint, retry_allowed, next_review_at } = feedback
 
   return (
     <div className="flex flex-col gap-6">
@@ -118,6 +121,7 @@ export function Feedback({
       {hint !== null && <Hint text={hint} language={language} />}
 
       <div className="flex flex-col gap-3">
+        {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
         {retry_allowed && (
           <button
             type="button"

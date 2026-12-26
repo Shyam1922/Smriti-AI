@@ -3,41 +3,74 @@ import { createSampleApi } from '../sample-api'
 
 /* The stand-in must show students and testers exactly what the contract approved. */
 
-type Example = { method: string; path: string; status: number; request: object | null; response: unknown }
+type Example = {
+  method: string
+  path: string
+  status: number
+  request: object | null
+  response: unknown
+  now?: string
+}
 const examples = import.meta.glob<Example>('../../contracts/fixtures/v0.3/*.json', { eager: true, import: 'default' })
 
-function play(names: string[]) {
-  const answer = createSampleApi()
-  return names.map((name) => {
-    const example = examples[`../../contracts/fixtures/v0.3/${name}.json`]
-    if (!example) throw new Error(`no example called ${name}`)
-    const reply = answer(example.method, example.path.replace('/api/v1', ''), example.request ?? {})
-    return { reply, expected: { status: example.status, body: example.response } }
-  })
+/** The examples write times with +05:30 and the stand-in with Z, so compare the moments. */
+const withMoments = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (key, item) =>
+    key.endsWith('_at') && key !== 'expires_at' && item ? Date.parse(item) : item,
+  )
+
+function connect() {
+  let time = 0
+  const answer = createSampleApi(() => time)
+  return {
+    answer,
+    /** Sends an example's request at the example's own time. */
+    play(name: string) {
+      const example = examples[`../../contracts/fixtures/v0.3/${name}.json`]
+      if (!example) throw new Error(`no example called ${name}`)
+      if (example.now) time = Date.parse(example.now)
+      const reply = answer(example.method, example.path.replace('/api/v1', ''), example.request ?? {})
+      return { reply: withMoments(reply), approved: withMoments({ status: example.status, body: example.response }) }
+    },
+  }
 }
 
+const untilAnswered = ['session-created', 'opening-new', 'sample-page-one', 'sample-page', 'challenge', 'consent-granted', 'partial-answer']
+
 test.each([['successful-retry'], ['assisted-retry']])('it repeats the approved examples up to %s', (ending) => {
-  const steps = play([
-    'session-created',
-    'opening-new',
-    'sample-page-one',
-    'sample-page',
-    'challenge',
-    'consent-granted',
-    'partial-answer',
-    ending,
-  ])
-  for (const { reply, expected } of steps) expect(reply).toEqual(expected)
+  const { play } = connect()
+  for (const name of [...untilAnswered, ending]) {
+    const { reply, approved } = play(name)
+    expect(reply).toEqual(approved)
+  }
 })
 
-test('it describes an open question the way the approved example does', () => {
-  const steps = play(['session-created', 'challenge', 'opening-active-challenge'])
-  const { open_challenge } = steps[2]!.expected.body as { open_challenge: object }
-  expect(steps[2]!.reply.body).toMatchObject({ open_challenge })
+test('an open question comes back as in the approved example', () => {
+  const { play } = connect()
+  for (const name of untilAnswered) play(name)
+  const { reply, approved } = play('opening-active-challenge')
+  expect(reply).toEqual(approved)
+})
+
+test('a review comes due and starts a new question, as in the approved examples', () => {
+  const { play, answer } = connect()
+  for (const name of [...untilAnswered, 'assisted-retry']) play(name)
+  expect(answer('POST', '/challenges', { page: 2, review_of: 'q1' })).toMatchObject({
+    status: 409,
+    body: { error: { code: 'review_not_due' } },
+  })
+  answer('PUT', '/bookmarks/seed', { page: 2 })
+
+  for (const name of ['opening-returning', 'review-challenge']) {
+    const { reply, approved } = play(name)
+    expect(reply).toEqual(approved)
+  }
+  // Pressing twice brings back the same question.
+  expect(play('review-challenge').reply).toMatchObject({ status: 200, body: { challenge_id: 'q2' } })
 })
 
 test('it refuses with approved errors', () => {
-  const answer = createSampleApi()
+  const { answer } = connect()
   expect(answer('GET', '/reader/open')).toMatchObject({ status: 401, body: { error: { code: 'session_expired' } } })
 
   answer('POST', '/sessions')

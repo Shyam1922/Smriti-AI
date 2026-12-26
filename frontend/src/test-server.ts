@@ -7,7 +7,8 @@ type Sent = { route: string; id: string | null; body: unknown }
 /** Puts the sample stand-in behind `fetch`, so tests run the real API client.
  *  Undo it with vi.unstubAllGlobals(). */
 export function connectTestServer() {
-  const answer = createSampleApi()
+  let skipped = 0
+  const answer = createSampleApi(() => Date.now() + skipped)
   const sent: Sent[] = []
   const faults = new Map<string, (reply: () => Response) => Response | Promise<Response>>()
 
@@ -29,6 +30,16 @@ export function connectTestServer() {
   return {
     /** Every request with this route, oldest first. */
     sentTo: (route: string) => sent.filter((request) => request.route === route),
+
+    /** Moves only the server's clock forward, for example until a review is due. */
+    skipMinutes(minutes: number) {
+      skipped += minutes * 60_000
+    },
+
+    /** The next request with this route gets this answer, for cases the stand-in doesn't have. */
+    replyOnce(route: string, status: number, body: unknown) {
+      faults.set(route, () => new Response(JSON.stringify(body), { status }))
+    },
 
     /** The next request with this route gets an approved error, and changes nothing. */
     refuseOnce(route: string, code: string, headers: Record<string, string> = {}) {

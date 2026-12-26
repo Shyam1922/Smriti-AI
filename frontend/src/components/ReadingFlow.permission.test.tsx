@@ -31,6 +31,7 @@ describe('permission', () => {
     await screen.findByText(/You chose not to have your answers checked/)
 
     const after = reload()
+    await after.press('Continue the question')
     await screen.findByText(/You chose not to have your answers checked/)
     await after.write('Cold again')
     await after.checkAndAllow()

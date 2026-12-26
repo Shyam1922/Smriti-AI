@@ -18,6 +18,7 @@ function sample(second: IdeaStatus, changes: Partial<FeedbackResult> = {}): Feed
     ],
     hint: second === 'covered' ? null : 'How do they know the seeds still work?',
     retry_allowed: second !== 'covered',
+    next_review_at: null,
     ...changes,
   }
 }
@@ -108,4 +109,14 @@ test('question, messages and hint carry their own language, labels do not', () =
   expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'hi')
   expect(screen.getByText('How do they know the seeds still work?')).toHaveAttribute('lang', 'hi')
   expect(screen.getByText('Missing').closest('[lang]')).toBeNull()
+})
+
+test('the next review is shown when one is planned', () => {
+  show(sample('covered', { next_review_at: '2020-01-01T10:00:00+05:30' }))
+  expect(screen.getByText('Next review: due now')).toBeInTheDocument()
+})
+
+test('nothing is said about a review when none is planned', () => {
+  show(sample('uncertain'))
+  expect(screen.queryByText(/Next review/)).not.toBeInTheDocument()
 })

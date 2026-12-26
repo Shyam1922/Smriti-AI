@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Feedback, type FeedbackResult } from './components/Feedback'
 import { Reader, type BookPage } from './components/Reader'
 import { ReadingFlow } from './components/ReadingFlow'
 import { Recall } from './components/Recall'
+import { Resume } from './components/Resume'
 import type { IdeaStatus } from './lib/evidence'
 
 const swatches = [
@@ -18,6 +19,10 @@ type FlowSample = {
   name: string
   flow: true
 }
+
+type ResumeSample = {
+  name: string
+} & Pick<ComponentProps<typeof Resume>, 'reviewPage' | 'question' | 'savedPage' | 'hiddenPage' | 'nextReview'>
 
 type ReaderSample = {
   name: string
@@ -52,6 +57,8 @@ const seedPageOne = 'Seed banks preserve different varieties of plants by storin
 const seedPageTwo =
   'A seed bank keeps seeds cool and dry to slow ageing. Staff periodically test whether the seeds still sprout. If too few sprout, staff grow a fresh crop to replace the stored seeds.'
 const hindiPageTwo = 'बीज बैंक बीजों को ठंडा और सूखा रखता है। कर्मचारी जाँचते हैं कि बीज अब भी उग सकते हैं।'
+
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
 
 const bookPage = (page: number, total_pages: number, language: string, text: string): BookPage => ({
   page,
@@ -140,6 +147,7 @@ function seedSample(name: string, answer: string, first: IdeaStatus, second: Ide
           ? 'What did you mean by ‘something’?'
           : 'How do staff know the stored seeds are still usable?',
       retry_allowed: !complete,
+      next_review_at: uncertain ? null : inMinutes(complete ? 24 * 60 : 10),
     },
   }
 }
@@ -203,14 +211,31 @@ const feedbackSamples: FeedbackSample[] = [
       ],
       hint: 'कर्मचारियों को कैसे पता चलता है कि बीज अब भी काम के हैं?',
       retry_allowed: true,
+      next_review_at: inMinutes(10),
     },
   },
+]
+
+const openQuestion: ResumeSample = {
+  name: 'Question left open',
+  reviewPage: null,
+  question: { text: seedQuestion, language: 'en' },
+  savedPage: null,
+  hiddenPage: 2,
+  nextReview: inMinutes(10),
+}
+const resumeSamples: ResumeSample[] = [
+  openQuestion,
+  { ...openQuestion, name: 'Review due', reviewPage: 2, savedPage: 1, nextReview: null },
+  { ...openQuestion, name: 'Only a saved place', question: null, savedPage: 2, hiddenPage: null, nextReview: inMinutes(24 * 60) },
+  { ...openQuestion, name: 'Saved page is hidden', savedPage: 2 },
 ]
 
 const flowSample: FlowSample = { name: 'Read to feedback', flow: true }
 
 const sampleGroups = [
   { title: 'Whole flow', samples: [flowSample] },
+  { title: 'Coming back', samples: resumeSamples },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
   { title: 'Feedback screen', samples: feedbackSamples },
@@ -238,7 +263,9 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
 
 /** Temporary style check. The real app replaces this page. */
 export function App() {
-  const [selected, setSelected] = useState<FlowSample | ReaderSample | RecallSample | FeedbackSample>(flowSample)
+  const [selected, setSelected] = useState<
+    FlowSample | ResumeSample | ReaderSample | RecallSample | FeedbackSample
+  >(flowSample)
   const [draft, setDraft] = useState('')
   const [pressed, setPressed] = useState('')
 
@@ -283,6 +310,19 @@ export function App() {
                 ? 'Sample data: nothing reads your answer, and nothing is sent to Sarvam. The first check always shows 1 of 2 ideas, and the second shows every idea.'
                 : undefined
             }
+          />
+        ) : 'reviewPage' in selected ? (
+          <Resume
+            title={firstReader.title}
+            titleLanguage="en"
+            reviewPage={selected.reviewPage}
+            question={selected.question}
+            savedPage={selected.savedPage}
+            hiddenPage={selected.hiddenPage}
+            nextReview={selected.nextReview}
+            onReview={() => setPressed('Start the review')}
+            onContinue={() => setPressed('Continue the question')}
+            onOpenPage={(page) => setPressed(`Open page ${page}`)}
           />
         ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />

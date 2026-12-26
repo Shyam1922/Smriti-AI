@@ -13,6 +13,7 @@ You can try the reading flow with sample data. It does not check real answers ye
 | Part | State |
 |---|---|
 | Read a page, hide it, answer, see feedback, try again | Works with sample data |
+| Coming back to an open question, a due review or your saved page | Works with sample data |
 | Client for the planned API | The reading flow uses it for every step. Until the backend exists, the development server replies with example responses |
 | Asking permission, waiting and error messages | Works. The permission wording is a draft |
 | Backend, answer checking and saved reviews | Not built yet |
@@ -24,7 +25,7 @@ You can try the reading flow with sample data. It does not check real answers ye
 2. **Hide it and answer** a question from memory. A block print cloth covers the page.
 3. **See feedback.** The cloth lifts only from the ideas you remembered. Anything you missed stays covered, and you get a hint.
 4. **Try again.** Your earlier answer stays in the box, so you can add to it.
-5. **Review later.** The plan is 24 hours after a correct answer. If you missed an idea or opened the book first, it is 10 minutes.
+5. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea or opened the book first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
 Sarvam's models are planned for checking answers against the book, turning speech into text and reading feedback aloud.
 
@@ -41,7 +42,7 @@ npm run dev
 
 Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
 
-If you reload the page, your open question comes back. To start over, stop `npm run dev` and run it again.
+To see what a returning student sees, reload the page with a question open. After a partial answer, the review is due 10 minutes later. Reload then to start it. To start over, stop `npm run dev` and run it again.
 
 If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
 
@@ -63,7 +64,7 @@ The built version needs the backend, so use `npm run dev` to try the app for now
 | Folder | Contents |
 |---|---|
 | [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
-| [frontend/src/lib](frontend/src/lib) | The rules that decide what the cloth covers |
+| [frontend/src/lib](frontend/src/lib) | The rules for what the cloth covers and how review times are shown |
 | [frontend/src/api](frontend/src/api) | The client for the planned API |
 | [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses during development |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |

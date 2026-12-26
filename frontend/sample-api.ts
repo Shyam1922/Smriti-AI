@@ -12,13 +12,16 @@ import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' w
 
 /* Stands in for the backend until there is one. It only chooses which approved
    example comes next: it reads no answer, sends nothing anywhere and forgets
-   everything when it stops. Remove it from vite.config.ts to use a real server. */
+   everything when it stops. Times are the only change: a review is due as long
+   after the answer as in the example, counted from now.
+   Remove it from vite.config.ts to use a real server. */
 
 type Reply = { status: number; body?: unknown }
 type Input = Partial<{
   text_assessment: boolean
   speech: boolean
   page: number
+  review_of: string | null
   challenge_id: string
   client_request_id: string
   source_viewed: boolean
@@ -37,10 +40,13 @@ const emptySession = () => ({
   bookmark: null as { book_id: string; page?: number } | null,
   question: null as { challenge_id: string; source_viewed: boolean; answered: boolean; closed: boolean } | null,
   questions: 0,
+  /** The next review, named by the question that was graded last. */
+  review: null as { challenge_id: string; due: number } | null,
   results: new Map<string | undefined, Reply>(),
 })
 
-export function createSampleApi() {
+/** `now` gives the time in milliseconds. Tests pass their own clock. */
+export function createSampleApi(now = Date.now) {
   let session: ReturnType<typeof emptySession> | null = null
 
   /** `path` comes after /api/v1. */
@@ -57,7 +63,7 @@ export function createSampleApi() {
     }
     if (!session) return refuse('session_expired')
 
-    const { question } = session
+    const { question, review } = session
     switch (route) {
       case 'PUT /sessions/current/consent':
         session.consent = { text_assessment: input.text_assessment, speech: input.speech }
@@ -65,9 +71,15 @@ export function createSampleApi() {
 
       case 'GET /reader/open': {
         const open = question && !question.closed
+        const due_at = review && new Date(review.due).toISOString()
         return ok({
           ...openingNew.response,
           bookmark: session.bookmark,
+          due_reviews:
+            review && review.due <= now()
+              ? [{ challenge_id: review.challenge_id, book_id: 'seed', page: 2, due_at }]
+              : [],
+          next_review_at: due_at,
           open_challenge: open
             ? {
                 ...challenge.response,
@@ -92,7 +104,12 @@ export function createSampleApi() {
 
       case 'POST /challenges': {
         if (input.page !== 2) return refuse('not_found')
-        const isNew = !question || question.closed
+        if (input.review_of) {
+          const isDue = review?.challenge_id === input.review_of && review.due <= now()
+          if (!isDue) return refuse('review_not_due')
+        }
+        // Starting a review closes the question it repeats, even a half answered one.
+        const isNew = !question || question.closed || question.challenge_id === input.review_of
         if (isNew) {
           session.questions += 1
           const challenge_id = `q${session.questions}`
@@ -114,7 +131,15 @@ export function createSampleApi() {
         const example = !question.answered ? partialAnswer : assisted ? assistedRetry : successfulRetry
         question.closed = question.answered
         question.answered = true
-        const result = ok({ ...example.response, challenge_id: question.challenge_id })
+        const { assessed_at, next_review_at } = example.response
+        const due = now() + Date.parse(next_review_at) - Date.parse(assessed_at)
+        session.review = { challenge_id: question.challenge_id, due }
+        const result = ok({
+          ...example.response,
+          challenge_id: question.challenge_id,
+          assessed_at: new Date(now()).toISOString(),
+          next_review_at: new Date(due).toISOString(),
+        })
         session.results.set(input.client_request_id, result)
         return result
       }
