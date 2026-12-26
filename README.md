@@ -51,6 +51,9 @@ If port 5173 is already in use, close the program that is using it and run `npm 
 
 The `backend` folder has the code that checks an answer with Sarvam 105B. The browser demo doesn't use it yet.
 
+- [The Sarvam request](backend/app/integrations/sarvam/assessment.py) sends the answer and checks the reply.
+- [The grading code](backend/app/intelligence) holds the instructions for the model, decides the result and chooses the feedback and hint.
+
 It ran once with Sarvam, on 26 December 2026:
 
 - **Question:** Why do seed banks control storage conditions and also test seeds?
@@ -80,9 +83,10 @@ The first run downloads the packages it needs. The 93 tests use made-up replies,
 
 ### Run the example with Sarvam (paid)
 
-**Each run can use Sarvam credits, even if it fails or times out.** It sends one request and never retries by itself.
+**Each run can use Sarvam credits, even if it fails or times out.**
 
-- **What is sent:** the made-up answer above, the question, two sentences from the sample page and the grading instructions. Nothing you type is sent.
+- **Limits:** [the script](evals/live_seed_assessment.py) sends one request and never retries by itself. It stops waiting after 20 seconds, and the reply can be at most 256 tokens.
+- **What is sent:** the made-up answer above, the question, two sentences from the sample page, what counts as correct for each of the two ideas, the grading instructions and the required reply format. Nothing you type is sent.
 - **Privacy:** check the data retention setting in your Sarvam account first.
 - **API key:** put your key in an environment variable called `SARVAM_API_KEY`. Never save it in this repository or in frontend settings. The app doesn't read `.env` files.
 
@@ -92,7 +96,15 @@ Run this in the main `Smriti-AI` folder:
 uv run --project backend --locked python -m evals.live_seed_assessment --live
 ```
 
-In the output, `"matches_expected": true` means that Sarvam and Smriti gave the result shown above. The model's reply can vary between runs.
+In the output, `"matches_expected": true` means that all of these are true:
+
+- the storage idea is covered
+- the seed testing idea is missing
+- the overall result is partial
+- another try is allowed
+- there is a hint
+
+It doesn't compare the exact wording, time, tokens or cost. The model's reply can vary between runs.
 
 ## Check the frontend code
 
