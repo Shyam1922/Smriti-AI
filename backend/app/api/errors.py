@@ -3,16 +3,6 @@ from collections.abc import Mapping
 
 from fastapi.responses import JSONResponse
 
-
-class ServiceError(Exception):
-    """A service raises this with a code from the contract, and never with private text."""
-
-    def __init__(self, code: str, retry_after: int | None = None):
-        super().__init__(code)
-        self.code = code
-        self.retry_after = retry_after
-
-
 # code: (HTTP status, whether the student may send the same request again, message)
 ERRORS = {
     "bad_json": (400, False, "Check the request format."),

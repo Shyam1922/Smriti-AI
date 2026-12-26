@@ -1,7 +1,7 @@
 """The typed-answer routes from contracts/api-contract.md, v0.3. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
-from .errors import ServiceError
+from ..core.errors import ServiceError
 from .requests import (
     COOKIE,
     AttemptInput,

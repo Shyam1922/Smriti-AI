@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from pydantic import BaseModel, ConfigDict
 
-from backend.app.api.errors import ServiceError
+from backend.app.core.errors import ServiceError
 
 FIXTURES = Path(__file__).parents[3] / "contracts" / "fixtures" / "v0.3"
 

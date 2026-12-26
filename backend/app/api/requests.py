@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .errors import ServiceError
+from ..core.errors import ServiceError
 from .services import Context, Services
 
 COOKIE = "smriti_session"

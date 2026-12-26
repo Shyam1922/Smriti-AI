@@ -1,6 +1,7 @@
 """What the routes need from the services, as signed in contracts/service-contract.md, v0.3.
 
-Any object with these methods fits. Speech is left out until its routes are built.
+The real ones are in backend/app/services. Tests use stand-ins with the same methods.
+Speech is left out until its routes are built.
 """
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager

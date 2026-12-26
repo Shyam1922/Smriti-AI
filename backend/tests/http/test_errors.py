@@ -4,7 +4,8 @@ import logging
 
 import pytest
 
-from backend.app.api.errors import ERRORS, ServiceError
+from backend.app.api.errors import ERRORS
+from backend.app.core.errors import ServiceError
 from backend.tests.http.sample_services import example
 
 CASES = example("errors")["cases"]
