@@ -73,7 +73,8 @@ async def practice_check(submission: ChapterAnswer, seconds: float) -> ChapterRe
     words = set(tokens(submission.answer))
     ideas = []
     for idea in submission.ideas:
-        source = set(tokens(idea.source))
-        covered = len(words & source) >= max(2, (len(source) + 1) // 2)
+        # The original evidence may include a numbered heading before the fact.
+        fact = set(tokens(idea.criterion))
+        covered = len(words & fact) >= max(2, (len(fact) + 1) // 2)
         ideas.append(dict(idea_id=idea.idea_id, status="covered" if covered else "missing"))
     return ChapterReply(ideas=ideas)

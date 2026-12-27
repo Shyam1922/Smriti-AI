@@ -77,27 +77,55 @@ def ranges(segments, generated: Generation, previous=None):
     return spans
 
 
+# A single section number needs punctuation. Nested numbers can end in a digit.
+_NUMBERED = re.compile(r"\d+(?:[.)]|(?:\.\d+)+[.)]?)\s+")
+_SENTENCE_END = re.compile(r"""[.!?।॥]["'”’)\]]*$""")
+
+
+def _practice_text(raw, *, in_list, skip_headings):
+    """Keep the source intact, removing a likely title only from the grading text."""
+    lines = raw.splitlines()
+    first = lines[0].strip()
+    numbered = _NUMBERED.match(first)
+    if (len(tokens(first)) <= 8 and not _SENTENCE_END.search(first)
+            and not re.match(r"[-*+•‣▪]\s", first) and not in_list):
+        # On the notes pass, preserve an ambiguous quantity like "2.5 litres
+        # remain" instead of losing it as a section number.
+        if len(lines) == 1:
+            quantity = re.match(r"\d+\.\d+\s+(\S)", first)
+            if skip_headings or (numbered and not (quantity and quantity[1].islower())):
+                return ""
+        if numbered and len(lines) > 1:
+            following = lines[1].lstrip()
+            # A decimal quantity may wrap onto a continuation line. Two
+            # numbered lines can also share one segment in the PDF text.
+            marker = numbered.group().strip()
+            continuation = marker[-1].isdigit() and following[:1].islower()
+            if not continuation and not _NUMBERED.match(following):
+                raw = "\n".join(lines[1:])
+    return " ".join(raw.split())
+
+
 def _practice_ideas(segments, *, skip_headings):
     page = "".join(segments)
+    numbered = {i for i, part in enumerate(segments) if _NUMBERED.match(part.lstrip())}
     ideas = []
     start = 0
-    for index, segment in enumerate(segments):
-        line = segment.strip()
-        # A short standalone title must not be joined to the next fact.
-        if (skip_headings and len(tokens(line)) <= 8 and len(line.splitlines()) == 1
-                and not re.search(r"""[.!?।॥]["'”’)\]]*$""", line)
-                and not re.match(r"(?:[-*+•‣▪]|\d+[.)])\s", line)):
+    for index in range(len(segments)):
+        raw = "".join(segments[start:index+1]).strip()
+        in_list = start in numbered and (start-1 in numbered or index+1 in numbered)
+        criterion = _practice_text(raw, in_list=in_list, skip_headings=skip_headings)
+        if not criterion:
             start = index+1
             continue
-        raw = "".join(segments[start:index+1]).strip()
-        if len(tokens(raw)) < 3:
+        if len(tokens(criterion)) < 3:
             start = max(start, index-1)
             continue
         if len(raw) > 240 or page.count(raw) != 1:
             start = index+1
             continue
         label = "the first point" if not ideas else "the second point"
-        ideas.append(Idea(criterion=raw, first_segment=start+1, last_segment=index+1,
+        ideas.append(Idea(criterion=criterion, first_segment=start+1, last_segment=index+1,
                           hint=f"Think back to {label} on the page.", label=label))
         start = index+1
         if len(ideas) == 2:

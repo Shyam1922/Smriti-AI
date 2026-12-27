@@ -406,6 +406,10 @@ async def test_first_use_survives_predispatch_failure(world):
     ("The World of Plants\n\nWater in Plants", "Roots absorb water. Stems carry water."),
     ("पौधों की दुनिया\n\nजल का परिवहन", "जड़ें पानी सोखती हैं। तना पानी पहुँचाता है।"),
     ("Chapter 1\n\nPlant parts", "- Roots absorb water\n- Stems carry water"),
+    ("1. Land and sea", "Oceans cover most of Earth. Continents form large land masses."),
+    ("1. Land and sea", "Oceans cover most of Earth\n\nContinents form large land masses"),
+    ("1.1 Land and sea", "Oceans contain salt. Continents form large land masses."),
+    ("२) जल का परिवहन", "जड़ें पानी सोखती हैं। तना पानी पहुँचाता है।"),
 ])
 async def test_practice_grades_facts_after_headings(world, headings, facts):
     configure(world)
@@ -418,6 +422,61 @@ async def test_practice_grades_facts_after_headings(world, headings, facts):
     assert grade.result == "complete"
     assert [i.evidence.excerpt for i in grade.ideas] == [p.strip() for p in split_pages(facts)[0]]
     assert (await s.read(1, book=book)).text == text
+
+
+@pytest.mark.parametrize("title,first,second", [
+    ("1. Land and sea", "Oceans contain salt.", "Continents form large land masses."),
+    ("1.1 Land and sea", "Oceans contain salt.", "Continents form large land masses."),
+    ("12.3.10 Land and sea", "Oceans contain salt.", "Continents form large land masses."),
+    ("१.२ जल का परिवहन", "जड़ें पानी सोखती हैं।", "तना पानी पहुँचाता है।"),
+    ("१. पौधों में जल का परिवहन", "जड़ें पानी सोखती हैं।", "तना पानी पहुँचाता है।"),
+])
+async def test_practice_heading_sharing_a_segment(world, title, first, second):
+    configure(world)
+    s = await world.visitor()
+    text = f"{title}\r\n{first} {second}"
+    segments = split_pages(text)[0]
+    generated = await practice_generate(segments, None, 1)
+    assert [idea.criterion for idea in generated.ideas] == [first, second]
+    book = (await add(s, text=text)).book.book_id
+    await grant(s)
+    question = (await start(s, book)).challenge
+    grade = await s.answer(question, text=title)
+    assert grade.ideas[0].status == "missing"
+    grade = await s.answer(question, text=f"{first} {second}")
+    assert grade.result == "complete"
+    assert [i.evidence.excerpt for i in grade.ideas] == [f"{title}\r\n{first}", second]
+    assert (await s.read(1, book=book)).text == text
+
+
+async def test_practice_nested_heading_with_single_newline():
+    page = "1.1 Land and sea\nOceans contain salt. Continents form large land masses."
+    generated = await practice_generate(split_pages(page)[0], None, 1)
+    assert [idea.criterion for idea in generated.ideas] == [
+        "Oceans contain salt.", "Continents form large land masses.",
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    "2.5 litres of water\nare needed daily. Plants absorb water.",
+    "2.5 litres remain. Plants absorb water.",
+    "2.5 litres remain\n\nPlants absorb water",
+    "1.1 Roots absorb water\n\n1.2 Stems carry water\n\n1.3 Leaves produce food",
+    "1.1 Roots absorb water\n1.2 Stems carry water. Leaves produce food.",
+])
+async def test_practice_preserves_decimals_and_nested_list_items(text):
+    parts = split_pages(text)[0]
+    generated = await practice_generate(parts, None, 1)
+    assert [i.criterion for i in generated.ideas] == [" ".join(p.split()) for p in parts[:2]]
+
+
+async def test_practice_preserves_numbered_list_and_wrapped_prose():
+    notes = split_pages("1. Roots absorb water\n2. Stems carry water\n3. Leaves produce food")[0]
+    generated = await practice_generate(notes, None, 1)
+    assert [i.criterion for i in generated.ideas] == [note.strip() for note in notes[:2]]
+    wrapped = ("Roots absorb\nwater. ", "Stems carry water.")
+    generated = await practice_generate(wrapped, None, 1)
+    assert generated.ideas[0].criterion == "Roots absorb water."
 
 
 async def test_practice_keeps_unpunctuated_notes():
