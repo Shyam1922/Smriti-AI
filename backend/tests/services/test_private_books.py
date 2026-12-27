@@ -6,10 +6,12 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from backend.app.core.errors import ServiceError
 from backend.app.database.sqlite import transaction
 from backend.app.documents.split import split_pages
+from backend.app.integrations.sarvam.generation import generate_question
 from backend.app.intelligence.generation import practice_generate
 from backend.app.schemas.assessment import ChapterReply
 from backend.app.services import books
@@ -266,11 +268,15 @@ async def test_mock_transport_only(world, monkeypatch):
         calls.append(data)
         if "segments" in data:
             assert set(data) == {"segments"} and payload["max_tokens"] == 1024
-            content = dict(question="What roles do roots and stems play?", language="en", ideas=[
-                dict(first_segment=n,last_segment=n,label=label,criterion=label,hint="What connects the parts?")
-                for n, label in enumerate(["water uptake", "water transport"], 1)])
+            content = dict(language="en", ideas=[
+                dict(first_segment=n, last_segment=n, label=label, criterion=label,
+                     question=question, hint="What connects the parts?")
+                for n, (label, question) in enumerate([
+                    ("water uptake", "What do roots do?"), ("water transport", "What do stems do?"),
+                ], 1)])
         else:
             assert set(data) == {"question","ideas","answer"}
+            assert data["question"] == "What do roots do? What do stems do?"
             assert all(set(i) == {"idea_id","criterion","source"} for i in data["ideas"])
             content = dict(ideas=[dict(idea_id=i["idea_id"],status="contradicted") for i in data["ideas"]])
         return httpx.Response(200, json={"choices":[{"finish_reason":"stop","message":{
@@ -361,7 +367,72 @@ async def test_uncertain_due_resumes_without_clearing_source(world):
     assert reopened.challenge.challenge_id == q.challenge_id
 
 
-async def test_dispatched_invalid_output_stays_failed_across_restart(world):
+def mock_writer(sent, **changes):
+    def respond(request):
+        payload = json.loads(request.content)
+        sent.append(json.loads(payload["messages"][1]["content"]))
+        later = dict(first_segment=2, last_segment=2, criterion="Water reaches leaves.",
+                     question="Where does it go?", label="Water transport", hint="Consider its destination.")
+        earlier = dict(first_segment=1, last_segment=1, criterion="Roots absorb water.",
+                       question="How does water enter?", label="Water intake", hint="Think below ground.")
+        earlier.update(changes)
+        content = json.dumps({"ideas": [later, earlier], "language": "en"})
+        message = {"role": "assistant", "content": content}
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": message}]})
+
+    async def generate(segments, previous, seconds):
+        return await generate_question(segments, previous, seconds, api_key=SecretStr("fake-provider-key"),
+                                       transport=httpx.MockTransport(respond))
+    return generate
+
+
+async def test_reverse_reply_saved_in_page_order_and_repeated_replacement_refused(world, caplog):
+    sent = []
+    configure(world, generate=mock_writer(sent))
+    s = await world.visitor()
+    book = (await add(s, text="Roots absorb water. Water reaches leaves.")).book.book_id
+    await grant(s)
+    q = (await start(s, book)).challenge
+    assert q.question == "How does water enter? Where does it go?"
+    details = json.loads(world.rows("generated_questions", "details")[0][0])
+    assert details["question"] == q.question
+    assert [i["first_segment"] for i in details["ideas"]] == [1, 2]
+    assert all("question" not in i for i in details["ideas"])
+    assert "previous_question" not in sent[0]
+    with refuses("no_question"):
+        await swap(s, q)
+    assert len(sent) == 2 and sent[1]["previous_question"] == q.question
+    assert caplog.messages == ["repeated_question"]
+    assert (await start(s, book, "resume")).challenge == q
+    grade = await s.answer(q, text="Roots absorb water. Water reaches leaves.")
+    assert [i.evidence.excerpt for i in grade.ideas] == ["Roots absorb water.", "Water reaches leaves."]
+
+
+@pytest.mark.parametrize("change,text,rule", [
+    ({"last_segment": 2}, "Roots absorb water. Water reaches leaves.", "invalid_segment_range"),
+    ({"question": "Water reaches leaves?"}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
+    ({"hint": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
+    ({"criterion": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "repeated_criterion"),
+    ({"extra": "private-model-output"}, "Roots absorb water. Water reaches leaves.", "invalid_shape"),
+    ({}, "Short. Water reaches leaves.", "insufficient_evidence"),
+    ({}, "Roots absorb water. Water reaches leaves. Roots absorb water.", "invalid_evidence"),
+])
+async def test_rejection_logs_only_rule_and_never_redispatches(world, caplog, change, text, rule):
+    sent = []
+    configure(world, generate=mock_writer(sent, **change))
+    s = await world.visitor()
+    book = (await add(s, text=text, title="Private title")).book.book_id
+    await grant(s)
+    for _ in range(2):
+        with refuses("no_question"):
+            await start(s, book, "private-request-id")
+    assert len(sent) == 1 and not world.rows("generated_questions")
+    record, = caplog.records
+    assert record.name == "smriti.generation" and record.msg == rule
+    assert not record.args and not record.exc_info and not record.stack_info
+
+
+async def test_dispatched_invalid_output_stays_failed_across_restart(world, caplog):
     calls = []
 
     async def bad(*args):
@@ -377,6 +448,7 @@ async def test_dispatched_invalid_output_stays_failed_across_restart(world):
         with refuses("no_question"):
             await start(s, b)
     assert calls == [1]
+    assert caplog.messages == ["invalid_shape"]
     configure(world)
     assert (await start(s, b, "corrected")).created
 

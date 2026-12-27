@@ -1,6 +1,8 @@
 """Strict, local validation. Model text never supplies the displayed evidence."""
 import re
 import unicodedata
+from enum import Enum
+from typing import Annotated
 
 from pydantic import Field, field_validator
 
@@ -39,24 +41,47 @@ class Idea(GeneratedText):
     label: str = Field(min_length=1, max_length=80)
 
 
+LanguageTag = Annotated[str, Field(
+    pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-[A-Za-z]{2}|-[0-9]{3})?(?:-[A-Za-z0-9]{5,8}|-[0-9][A-Za-z0-9]{3})*$"
+)]
+
+
 class Generation(GeneratedText):
     question: str = Field(min_length=1, max_length=300)
-    language: str = Field(pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-[A-Za-z]{2}|-[0-9]{3})?(?:-[A-Za-z0-9]{5,8}|-[0-9][A-Za-z0-9]{3})*$")
+    language: LanguageTag
     ideas: list[Idea] = Field(min_length=2, max_length=2)
+
+
+class QuestionRule(Enum):
+    """Only these fixed names may reach the question rejection log."""
+    SHAPE = "invalid_shape"
+    QUESTION = "repeated_question"
+    CRITERION = "repeated_criterion"
+    RANGE = "invalid_segment_range"
+    LENGTH = "insufficient_evidence"
+    LEAK = "evidence_leaked"
+    SOURCE = "invalid_evidence"
+    LANGUAGE = "language_mismatch"
+
+
+class QuestionRejected(ValueError):
+    def __init__(self, rule: QuestionRule):
+        self.rule = QuestionRule(rule)
+        super().__init__(self.rule.value)
 
 
 def ranges(segments, generated: Generation, previous=None):
     """Validate both ideas together, including hints leaking the other idea."""
     if previous and tokens(previous) == tokens(generated.question):
-        raise ValueError("Repeated question")
+        raise QuestionRejected(QuestionRule.QUESTION)
     if len({tokens(i.criterion) for i in generated.ideas}) != 2:
-        raise ValueError("Repeated criterion")
+        raise QuestionRejected(QuestionRule.CRITERION)
     spans, forbidden = [], set()
     last = 0
     for idea in generated.ideas:
         a, b = idea.first_segment - 1, idea.last_segment
         if not last <= a < b <= len(segments) or b-a > 3:
-            raise ValueError("Invalid segment range")
+            raise QuestionRejected(QuestionRule.RANGE)
         last = b
         parts = segments[a:b]
         raw = "".join(parts)
@@ -65,7 +90,7 @@ def ranges(segments, generated: Generation, previous=None):
         spans.append((start, start + len(excerpt), excerpt))
         words = tokens(excerpt)
         if len(words) < 3:
-            raise ValueError("Insufficient evidence")
+            raise QuestionRejected(QuestionRule.LENGTH)
         forbidden.add(words)
         forbidden.update(words[i:i+8] for i in range(len(words)-7))
         forbidden.update(w for w in map(tokens, parts) if len(w) >= 4)
@@ -73,7 +98,7 @@ def ranges(segments, generated: Generation, previous=None):
         words = tokens(field)
         for length in {len(f) for f in forbidden}:
             if any(words[i:i+length] in forbidden for i in range(len(words)-length+1)):
-                raise ValueError("Evidence leaked")
+                raise QuestionRejected(QuestionRule.LEAK)
     return spans
 
 

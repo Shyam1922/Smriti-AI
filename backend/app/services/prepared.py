@@ -3,7 +3,7 @@ import json
 import secrets
 
 from ..core.errors import ServiceError
-from ..intelligence.generation import Generation, ranges
+from ..intelligence.generation import Generation, QuestionRejected, QuestionRule, ranges
 from ..schemas.assessment import ChapterAnswer, ChapterIdea
 from .chapter_state import fingerprint
 from .evidence import RequiredIdea, verify
@@ -26,8 +26,10 @@ def segments_for(v, page):
 def verified(page, segments, generated, ids, previous=None):
     spans = ranges(segments, generated, previous)
     ideas = [RequiredIdea(key, *span) for key, span in zip(ids, spans, strict=True)]
-    if None in verify(page, ideas) or (page.language != "und" and generated.language != page.language):
-        raise ValueError("Invalid evidence or language")
+    if None in verify(page, ideas):
+        raise QuestionRejected(QuestionRule.SOURCE)
+    if page.language != "und" and generated.language != page.language:
+        raise QuestionRejected(QuestionRule.LANGUAGE)
     return [(r.idea_id, i.criterion, r.start, r.end, r.excerpt) for r, i in zip(ideas, generated.ideas)]
 
 

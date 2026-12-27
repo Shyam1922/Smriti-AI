@@ -1,5 +1,6 @@
 """Short claims prevent duplicate work. No database lock spans a model call."""
 import asyncio
+import logging
 import secrets
 import time
 from dataclasses import dataclass
@@ -10,12 +11,14 @@ from ..core.errors import ServiceError
 from ..core.settings import ConfigurationError, load_sarvam_api_key
 from ..integrations.sarvam.assessment import AssessmentError
 from ..integrations.sarvam.generation import generate_question
-from ..intelligence.generation import Generation, practice_generate
+from ..intelligence.generation import Generation, QuestionRejected, QuestionRule, practice_generate
 from ..schemas.records import Challenge, Page
 from .chapter_state import finish, require_chapter, require_live, select_book
 from .prepared import persist, segments_for
 from .reading import find_page
 from .usage import reserve
+
+log = logging.getLogger("smriti.generation")
 
 
 @dataclass(frozen=True, repr=False)
@@ -115,10 +118,15 @@ class Writer:
                 generated = Generation.model_validate(raw.model_dump() if isinstance(raw, Generation) else raw)
             return await self.store.visit(ctx, save)
         except AssessmentError as exc:
+            if exc.code == "no_question":
+                log.warning(QuestionRule.SHAPE.value)
             error = ServiceError(exc.code, exc.retry_after)
         except TimeoutError:
             error = ServiceError("generation_timeout")
-        except ValueError:
+        except ValueError as exc:
+            # Never interpolate provider output, exception messages or student data.
+            rule = exc.rule if isinstance(exc, QuestionRejected) else QuestionRule.SHAPE
+            log.warning(rule.value)
             error = ServiceError("no_question")
         except ServiceError as exc:
             error = exc
