@@ -1,4 +1,4 @@
-import { findProblem, readPages, type PdfContent } from './pdfText'
+import { findProblem, readPageLines, readPages, type Line } from './pdfText'
 
 const MOST_BYTES = 100 * 1024 * 1024
 
@@ -50,7 +50,7 @@ export async function readPdf(file: File, onProgress: (page: number, total: numb
   signal.addEventListener('abort', stop)
   try {
     const pdf = await opening.promise
-    const found: PdfContent[][] = []
+    const found: Line[][] = []
     for (let number = 1; number <= pdf.numPages; number += 1) {
       onProgress(number, pdf.numPages)
       // One page at a time, so that a phone never holds the whole file open.
@@ -59,7 +59,7 @@ export async function readPdf(file: File, onProgress: (page: number, total: numb
       // oxlint-disable-next-line no-await-in-loop
       const { items } = await page.getTextContent({ includeMarkedContent: true })
       signal.throwIfAborted()
-      found.push(items)
+      found.push(readPageLines(items))
       page.cleanup()
     }
 

@@ -184,6 +184,15 @@ describe('choosing the pages of a PDF', () => {
     expect(onAdd).not.toHaveBeenCalled()
   })
 
+  test('pages without text are counted, so a photo in the middle is no surprise', () => {
+    showDetails(pdfDraft(['Roots.', '', 'Leaves.', ' ']))
+    expect(screen.getByText('2 of these pages have no text, so Smriti leaves them out.')).toBeInTheDocument()
+    paste(box('to'), '3')
+    expect(screen.getByText('1 of these pages has no text, so Smriti leaves it out.')).toBeInTheDocument()
+    paste(box('to'), '1')
+    expect(screen.queryByText(/no text/)).not.toBeInTheDocument()
+  })
+
   test('empty pages say so, and too many pages say so at once', async () => {
     const { unmount, add } = showDetails(pdfDraft(['Roots.', ''], '2', '2'))
     await add()

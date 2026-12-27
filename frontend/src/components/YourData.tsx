@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Book } from '../api/types'
 import type { Practice } from '../lib/practice'
 
@@ -104,7 +104,7 @@ function ConfirmButtons({ keep, remove, onDelete, onKeep, status }: ConfirmDelet
 export function DataDeleted({ onStartAgain }: { onStartAgain: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.scrollTo(0, 0)
     heading.current?.focus({ preventScroll: true })
   }, [])

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { ApiError, partWording, type ErrorCode } from '../api/errors'
 import type { Book, Challenge, Consent, Feedback as Result, OpenChallenge, Page } from '../api/types'
@@ -245,8 +245,9 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     },
   )
 
-  // Each new screen starts at its top, with its heading read out first.
-  useEffect(() => {
+  // Each new screen starts at its top, with its heading read out first. This happens in the
+  // same step as drawing it, so nothing the student types or taps can fall in between.
+  useLayoutEffect(() => {
     if (!start.at) return
     top.current?.scrollIntoView()
     top.current?.querySelector<HTMLElement>(start.at)?.focus({ preventScroll: start.at === 'h2' })

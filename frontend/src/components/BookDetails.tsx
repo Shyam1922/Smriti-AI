@@ -35,6 +35,7 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
   const chosen = useMemo(() => choosePages(draft), [draft])
   const text = useMemo(() => joinPages(chosen ?? []), [chosen])
   const length = useMemo(() => countCharacters(text), [text])
+  const empty = chosen?.filter((page) => !page.trim()).length ?? 0
 
   let problem = ''
   if (!chosen) problem = `Choose pages from 1 to ${pages.length}.`
@@ -92,6 +93,13 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
                 ))}
               </div>
               <Problem id={`${id}-problem`}>{isShown && problem}</Problem>
+              {empty > 0 && text.trim() && (
+                <p className="text-soft mt-2">
+                  {empty === 1
+                    ? '1 of these pages has no text, so Smriti leaves it out.'
+                    : `${empty} of these pages have no text, so Smriti leaves them out.`}
+                </p>
+              )}
             </fieldset>
 
             {text.trim() && (

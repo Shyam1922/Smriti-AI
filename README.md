@@ -2,7 +2,7 @@
 
 **Remember what you read.**
 
-Smriti AI helps college students and competitive exam aspirants remember what they read. You read a page, hide it, and explain it in your own words. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later. You can start with the sample book, or add a book of your own from a PDF or by pasting its text.
+Smriti AI helps college students and competitive exam aspirants remember what they read. Add a book from a PDF or by pasting its text, and Smriti asks you a question about it. The page stays hidden while you answer in your own words, by speaking or writing. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later. There is also a sample book to try.
 
 Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Books.
 
@@ -12,9 +12,9 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 
 | Part | State |
 |---|---|
-| Read a page, hide it, answer, see feedback, try again | Works |
+| Getting a question, answering from memory, seeing feedback, trying again | Works |
 | Adding your own book from a PDF or pasted text | Works with practice questions. Up to 5 books of 600,000 characters each, which is about 250 full pages. Writing questions with Sarvam 105B is built but not tried with Sarvam yet. Off by default |
-| Scanned books and old Hindi fonts | Not yet. Smriti says so when a PDF holds only pictures, and shows how the text starts so you can check the letters |
+| Scanned books and old Hindi fonts | Not yet. Smriti says so when a PDF holds only pictures, tells you how many of your pages have no text, and shows how the text starts so you can check the letters |
 | Coming back to an open question, a due review or your saved page | Works |
 | Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
 | Deleting your data | Works. Press **Your data** at the top of any screen |
@@ -22,7 +22,7 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 | Checking answers with Sarvam 105B | Works for the sample question. Tried with Sarvam twice, once through the whole app. Off by default |
 | Answering by voice and hearing feedback | Works. Tried with Sarvam once, in English with a computer voice. Real voices and Hinglish speech are not tested yet. Off by default |
 | Daily limits on Sarvam requests | Work. 20 for each student session and 200 for the whole app, unless you change them |
-| Online version | Not online yet. [One server](#run-it-as-one-server) can show the built app and answer its requests |
+| Online version | Online for testing since 27 December, with Sarvam still switched off, so it can't write questions, check answers or use voice yet. The address will be added here after the last tests. You can also [run it as one server](#run-it-as-one-server) yourself |
 
 ## How it works
 
@@ -77,7 +77,7 @@ npm run dev:practice
 
 Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout." To use your own text, press **Your books**, then **Add a book**.
 
-Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. Voice is always off here, so its buttons are hidden and you type your answers. This server never calls Sarvam, even if live settings are switched on, and it has no daily limits.
+Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. An answer you haven't finished stays in the browser tab until you finish it or close the tab. Voice is always off here, so its buttons are hidden and you type your answers. This server never calls Sarvam, even if live settings are switched on, and it has no daily limits.
 
 ## Run it as one server
 

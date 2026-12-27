@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { PdfError, readPdf } from './pdf'
-import { findProblem, joinPages, readPages, useActualText, type PdfItem } from './pdfText'
+import { findProblem, joinPages, readPageLines, readPages, useActualText, type PdfItem } from './pdfText'
 import { makePdf } from '../test-pdf'
 
 const signal = () => new AbortController().signal
@@ -51,13 +51,14 @@ describe('reading a real PDF file', () => {
 
 /** Lines from the top down, each 12 high and 14 apart unless it says something else. */
 type Printed = string | { text: string; left?: number; width?: number; height?: number; gap?: number }
-function page(...printed: Printed[]): PdfItem[] {
+function page(...printed: Printed[]) {
   let y = 800
-  return printed.map((line) => {
+  const items: PdfItem[] = printed.map((line) => {
     const { text, left = 50, width = 400, height = 12, gap = 14 } = typeof line === 'string' ? { text: line } : line
     y -= gap
     return { str: text, hasEOL: true, transform: [height, 0, 0, height, left, y], width, height }
   })
+  return readPageLines(items)
 }
 const read = (...printed: Printed[]) => readPages([page(...printed)])[0]
 
@@ -114,6 +115,27 @@ describe('making paragraphs from printed lines', () => {
     expect(readPages(chapters)[2]).toBe('Chapter 3\n\nPlants need water. They grow.')
   })
 
+  test('page numbers are known by the way they count the pages, or by the gap before them', () => {
+    const body = ['Roots take in water.', 'Stems carry it.', 'Leaves use it.', 'They need light.']
+    const book = [1, 2, 3].map((n) => page(`The Life of Seeds ${n + 20}`, { text: 'Roots take in water.', gap: 40 }, ...body.slice(1), `${n + 20}`))
+    expect(readPages(book)).toEqual(book.map(() => body.join(' ')))
+    const hindi = ['१२', '१३'].map((number) => page(number, ...body))
+    expect(readPages(hindi)[1]).toBe(body.join(' '))
+    // Only one page, so nothing counts, but the number stands on its own.
+    expect(readPages([page(...body, { text: '245', gap: 60 })])[0]).toBe(body.join(' '))
+    expect(readPages([page(...body), page('7')])[1]).toBe('')
+  })
+
+  test('numbers that belong to the text stay, also at the top or bottom of several pages', () => {
+    const rain = [1200, 900, 400].map((mm) => page('Every year', `Rainfall in mm: ${mm}`, 'More rain helps plants', `Trees counted: ${mm / 10}`))
+    expect(readPages(rain)[1]).toContain('Rainfall in mm: 900')
+    expect(readPages(rain)[1]).toContain('Trees counted: 90')
+    const steps = [1, 2, 3].map((n) => page(`Step ${n}`, 'Take a clean glass', 'Fill it with water', `Look at picture ${n}`))
+    expect(readPages(steps)[2]).toBe('Step 3 Take a clean glass Fill it with water Look at picture 3')
+    const table = page('Free in', '1947', 'A republic in', '1950')
+    expect(readPages([table])[0]).toBe('Free in 1947 A republic in 1950')
+  })
+
   test('a sentence that goes on over the page stays one sentence', () => {
     expect(joinPages(['Water moves from', 'the roots.', '', 'Leaves make food.'])).toBe('Water moves from the roots.\n\nLeaves make food.')
     expect(joinPages(['It is called tran-', 'spiration.'])).toBe('It is called transpiration.')
@@ -128,6 +150,11 @@ test('pages without letters, or with letters that mean nothing, are noticed', ()
   expect(findProblem(['Roots take in water from the soil, and stems carry it up.', ''])).toBeNull()
   expect(findProblem(['पौधे मिट्टी से पानी लेते हैं और बढ़ते हैं।'])).toBeNull()
   expect(findProblem(['', '12', ''])).toBe('no_text')
+  // A short text with blank pages around it, and a scanned book with a printed cover.
+  expect(findProblem(['', 'Roots take in water from the soil.', '', ''])).toBeNull()
+  expect(findProblem(['The Life of Seeds, by A. Writer', ...Array.from({ length: 30 }, () => '')])).toBe('no_text')
+  // A few readable pages in a long scan are still worth reading.
+  expect(findProblem(['Roots take in water. '.repeat(60), ...Array.from({ length: 30 }, () => '')])).toBeNull()
   expect(findProblem(['\ue001\ue002\ue003 Roots take in water.'.repeat(2)])).toBe('unreadable')
   expect(findProblem(['\ufffd'.repeat(50)])).toBe('unreadable')
 })

@@ -113,7 +113,7 @@ test('the practice page never says that anything goes to Sarvam or is kept, and 
     expect(words).not.toMatch(/Sarvam AI|sent to them|Sends |14 days|draft|by voice|Speak as long|Listen to/)
   }
 
-  const deleted = 'Everything is deleted when the practice server stops.'
+  const deleted = 'The practice server deletes its saved data when it stops. An unfinished answer can stay in this tab.'
   const intro =
     'This is practice, so nothing is sent to Sarvam. Smriti compares words on this computer. You can keep reading either way, and you can change this later.'
   for (const words of [screens['first permission'], screens['changed permission']]) {
