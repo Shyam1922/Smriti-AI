@@ -1,14 +1,14 @@
 # Put Smriti online with Railway
 
-These steps put Smriti online with Sarvam switched off. Reading, saving a place and deleting data work, and nothing can use Sarvam credits. [Part 2](#part-2-switch-sarvam-on) switches Sarvam on later.
+These steps put Smriti online with Sarvam switched off. Reading, adding a book, saving a place and deleting data work, and nothing can use Sarvam credits. Checking an answer and questions about a student's own book need Sarvam. [Part 2](#part-2-switch-sarvam-on) switches Sarvam on later.
 
-Written on 26 December 2026 from [Railway's documentation](https://docs.railway.com). The container was built and tested on a computer that day. The steps haven't been followed on Railway yet, so a button may have a slightly different name.
+Written from [Railway's documentation](https://docs.railway.com), checked again on 27 December 2026. The container was built and tested on a computer that day with the memory of the Trial, 1 GB. It used about 60 MB. The steps haven't been followed on Railway yet, so a button may have a slightly different name.
 
 ## Cost
 
 | Plan | Price | Good to know |
 |---|---|---|
-| Trial | Free: $5 of usage, for up to 30 days | No card needed. The app stops when the credit or the time runs out |
+| Trial | Free: $5 of usage, for up to 30 days | No card needed. The app stops when the credit or the time runs out. The disk holds 0.5 GB |
 | Hobby | $5 a month, which includes $5 of usage | Needs a card. More usage costs extra |
 
 Smriti is small, so the included usage should be enough. Check the real figure on Railway's **Usage** page after a day.
@@ -38,7 +38,7 @@ Don't add `SARVAM_API_KEY` yet. Don't add `PORT`, because Railway sets it. The c
 
 ### 3. Add the disk
 
-Without this disk, every restart deletes the students' data.
+Without this disk, every restart deletes the students' data. When the data reaches 300 MB, Smriti stops accepting new books, so that one visitor can't fill the disk. Everything else keeps working.
 
 1. Right-click the empty space around the service and create a **Volume**.
 2. Choose the Smriti service.
@@ -50,7 +50,7 @@ In the service's **Settings**:
 
 | Setting | Value | Why |
 |---|---|---|
-| Region | Southeast Asia (Singapore) | The closest to India. Choose it now, because moving the disk later takes the app offline for a while. If the Trial doesn't let you choose, keep the one it gives you: the app still works, only a little slower |
+| Region | Southeast Asia Metal (Singapore) | The closest to India. Choose it now, because moving the disk later takes the app offline for a while |
 | Healthcheck path | `/` | Railway waits until the page opens before it calls the app ready |
 | Serverless | Off | The app stays awake, so the first visitor doesn't have to wait |
 | Automatic deploys from GitHub | Press **Disable** | A push to GitHub then never changes the online app by itself |

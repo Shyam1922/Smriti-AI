@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from backend.app.database.sqlite import transaction
 from backend.app.documents.split import split_pages
 from backend.app.intelligence.generation import practice_generate
 from backend.app.schemas.assessment import ChapterReply
+from backend.app.services import books
 from backend.app.services.assessment import ask_sarvam
 from backend.app.services.bundle import Services
 from backend.tests.services.conftest import refuses
@@ -398,3 +400,19 @@ async def test_first_use_survives_predispatch_failure(world):
     with refuses("request_conflict"):
         await grant(s, False, "withdraw")
     assert (await library(s)).chapter_processing is True
+
+
+async def test_a_full_disk_refuses_new_books_until_one_is_deleted(world, monkeypatch):
+    configure(world)
+    s, other = await world.visitor(), await world.visitor()
+    big = (await add(s, "big", text="Roots absorb water. " * 5_000)).book
+    with transaction(world.path) as db:
+        full = books.stored_bytes(SimpleNamespace(db=db))
+    monkeypatch.setattr(books, "MOST_STORED", full)
+    with refuses("unavailable"):
+        await add(other)
+    # What is already there still works, also when a lost reply is asked for again.
+    assert not (await add(s, "big", text="Roots absorb water. " * 5_000)).created
+    assert (await s.read(1, book=big.book_id)).text
+    await remove(s, big.book_id)
+    assert (await add(other, "again")).created

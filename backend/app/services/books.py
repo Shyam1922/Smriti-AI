@@ -13,6 +13,16 @@ from .store import Context, Store
 
 Splitter = Callable[[str], list[list[str]]]
 
+# Sessions are free to start, so no visitor may fill the disk that everybody's answers need.
+MOST_STORED = 300 * 1024 * 1024
+
+
+def stored_bytes(v) -> int:
+    """What the database holds, without the space that deleted data left free."""
+    pages, free, size = (v.db.execute(f"PRAGMA {name}").fetchone()[0]
+                         for name in ("page_count", "freelist_count", "page_size"))
+    return (pages - free) * size
+
 
 @dataclass(frozen=True)
 class BookGrant:
@@ -64,7 +74,7 @@ class BookService:
             if v.db.execute("SELECT count(*) FROM private_books WHERE session_id=?",
                             (v.session_id,)).fetchone()[0] >= 5:
                 raise ServiceError("book_limit")
-            if self.split is None:
+            if self.split is None or stored_bytes(v) >= MOST_STORED:
                 raise ServiceError("unavailable")
             try:
                 pages = self.split(text)
