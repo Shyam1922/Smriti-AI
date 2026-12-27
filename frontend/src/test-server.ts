@@ -1,6 +1,5 @@
 import { vi } from 'vitest'
-import errors from '../../contracts/fixtures/v0.3/errors.json'
-import { createSampleApi } from '../sample-api'
+import { approvedError, createSampleApi } from '../sample-api'
 
 type Sent = { route: string; id: string | null; body: unknown }
 
@@ -17,10 +16,11 @@ export function connectTestServer() {
     const route = `${init.method} ${path}`
     const isForm = init.body instanceof FormData
     const body = isForm ? init.body : init.body && JSON.parse(String(init.body))
-    sent.push({ route, id: new Headers(init.headers).get('X-Activity-ID'), body })
+    const id = new Headers(init.headers).get('X-Activity-ID')
+    sent.push({ route, id, body })
 
     const reply = () => {
-      const { status, body: content, sound } = answer(String(init.method), path, isForm ? {} : body)
+      const { status, body: content, sound } = answer(String(init.method), path, isForm ? {} : body, id)
       if (sound) return new Response(sound, { status, headers: { 'Content-Type': 'audio/wav' } })
       return new Response(content === undefined ? null : JSON.stringify(content), { status })
     }
@@ -45,9 +45,8 @@ export function connectTestServer() {
 
     /** The next request with this route gets an approved error, and changes nothing. */
     refuseOnce(route: string, code: string, headers: Record<string, string> = {}) {
-      const example = errors.cases.find(({ response }) => response.error.code === code)
-      if (!example) throw new Error(`no approved example for ${code}`)
-      faults.set(route, () => new Response(JSON.stringify(example.response), { status: example.status, headers }))
+      const { status, body } = approvedError(code)
+      faults.set(route, () => new Response(JSON.stringify(body), { status, headers }))
     },
 
     /** The next request arrives and is saved, but its answer never comes back. */

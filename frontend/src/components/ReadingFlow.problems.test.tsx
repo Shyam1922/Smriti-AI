@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, heading, openFlow, PAGE_TWO, QUESTION, TITLE } from '../test-flow'
+import { answerBox, ATTEMPTS, button, heading, openFlow, PAGE_TWO, QUESTION, TITLE } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -48,14 +48,16 @@ describe('when something goes wrong', () => {
     expect(screen.getByText(PAGE_TWO)).toBeInTheDocument()
   })
 
-  test('an ended session keeps the draft until a new one is started, which carries nothing over', async () => {
+  test('an ended session leaves nothing on the screen or in the browser, and a new one starts empty', async () => {
     const { startQuestion, write, checkAndAllow, press, attempts, server } = openFlow()
     await startQuestion()
     server.refuseOnce(ATTEMPTS, 'session_expired')
     await write('Cold')
     await checkAndAllow()
     expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended')
-    expect(answerBox()).toHaveValue('Cold')
+    expect(screen.getAllByRole('button')).toEqual([button('Start a new session')])
+    expect(screen.queryByDisplayValue('Cold')).not.toBeInTheDocument()
+    expect(sessionStorage).toHaveLength(0)
 
     // The old session is gone from the server too.
     await fetch('/api/v1/sessions/current', { method: 'DELETE' })

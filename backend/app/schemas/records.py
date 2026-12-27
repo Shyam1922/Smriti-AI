@@ -1,8 +1,8 @@
-"""The replies in contracts/data-contract.md, v0.3."""
+"""The replies in contracts/data-contract.md, v0.3 and v0.4."""
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from .assessment import Status
 
@@ -106,3 +106,38 @@ class Feedback(Record):
     retry_allowed: bool
     assessed_at: datetime
     next_review_at: datetime | None
+
+
+class ChapterInput(Record):
+    client_request_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    title: str = Field(min_length=1, max_length=80, repr=False)
+    text: str = Field(min_length=1, max_length=600_000, repr=False)
+
+    @field_validator("title", "text")
+    @classmethod
+    def valid_text(cls, value, info):
+        import unicodedata
+
+        allowed = "\t\r\n" if info.field_name == "text" else ""
+        if not value.strip() or any(
+            unicodedata.category(c) in ("Cc", "Cs") and c not in allowed for c in value
+        ) or (not allowed and ("\u2028" in value or "\u2029" in value)):
+            raise ValueError("Invalid chapter text")
+        return value
+
+
+class ChapterConsent(Record):
+    chapter_processing: StrictBool
+
+
+class LibraryEntry(Record):
+    book: Book
+    kind: Literal["sample", "private"]
+    bookmark: Bookmark | None
+    open_challenges: tuple[OpenChallenge, ...]
+
+
+class Library(Record):
+    books: tuple[LibraryEntry, ...]
+    chapter_processing: bool | None
+    replaceable_ids: tuple[str, ...]

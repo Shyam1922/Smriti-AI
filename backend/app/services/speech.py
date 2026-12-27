@@ -11,6 +11,8 @@ from typing import Protocol
 from ..core.errors import ServiceError
 from ..integrations.sarvam.speech import SarvamSpeech
 from ..schemas.records import Feedback, Transcript
+from ..database.sample_book import BOOK_ID
+from .chapter_state import owned, require_chapter, require_live
 from .recordings import SECOND, audible, pcm, recording, wav
 from .store import Context, Store, Visit
 from .usage import reserve
@@ -51,6 +53,7 @@ class _Action:
         return cls(kind + ":" + (ctx.activity_id or "#" + digest.hex()), digest)
 
     def claim(self, visit: Visit) -> str | None:
+        visit.check_id()
         key = (visit.session_id, self.name)
         row = visit.db.execute(
             "SELECT fingerprint, token, pending_until, finished_at FROM voice_requests"
@@ -100,15 +103,19 @@ class SpeechService:
 
     async def _deliver[T: (Transcript, AudioOutput)](
         self, ctx: Context, action: _Action, count: int, deadline: float,
-        send: Callable[[Voice], Awaitable[T]], expected: type[T],
+        send: Callable[[Voice], Awaitable[T]], expected: type[T], playback=None,
     ) -> T:
         def authorize(visit: Visit) -> Voice | str:
             _permission(visit)
+            book_id = playback(visit) if playback else None
             if self._voice is None:
                 raise ServiceError("unavailable")
             replay = action.claim(visit)
             if replay is not None:
                 return replay
+            if book_id:
+                visit.db.execute("UPDATE voice_requests SET book_id=? WHERE session_id=? AND token=?",
+                                 (book_id, visit.session_id, action.token))
             _remaining(deadline)
             voice = self._voice.configured() if isinstance(self._voice, SarvamSpeech) else self._voice
             reserve(visit, count)
@@ -135,7 +142,11 @@ class SpeechService:
             raise
         self._store.remember_voice(ctx.session_id, action.token, result)
         try:
-            await self._store.visit(ctx, action.finish)
+            def finish(v):
+                if playback:
+                    playback(v)
+                action.finish(v)
+            await self._store.visit(ctx, finish)
         except BaseException:
             self._store.forget_voice(ctx.session_id, action.token)
             raise
@@ -172,17 +183,30 @@ class SpeechService:
     async def synthesize(self, ctx: Context, attempt_id: str) -> AudioOutput:
         deadline = min(ctx.deadline, time.monotonic() + 15)
 
-        def playback(visit: Visit) -> Feedback:
+        def playback(visit: Visit):
             row = visit.db.execute(
-                "SELECT feedback_json FROM attempts WHERE session_id=? AND attempt_id=?",
+                "SELECT feedback_json,book_id FROM attempts JOIN questions USING(question_id)"
+                " WHERE session_id=? AND attempt_id=?",
                 (visit.session_id, attempt_id),
             ).fetchone()
             if row is None:
                 raise ServiceError("not_found")
             _permission(visit)
-            return Feedback.model_validate_json(row["feedback_json"])
+            owned(visit, row["book_id"])
+            if row["book_id"] == BOOK_ID:
+                return row[0], None, None
+            revision = require_chapter(visit, "speech")
+            require_live(voice=True)
+            return row[0], row["book_id"], revision
 
-        feedback = await self._store.visit(ctx, playback, write=False)
+        original = await self._store.visit(ctx, playback, write=False)
+        feedback = Feedback.model_validate_json(original[0])
+
+        def guard(v):
+            if playback(v) != original:
+                raise ServiceError("consent_required")
+            return original[1]
+
         messages = [idea.message for idea in feedback.ideas]
         if feedback.hint:
             messages.append(feedback.hint)
@@ -197,4 +221,4 @@ class SpeechService:
                 raise ServiceError("unavailable")
             return AudioOutput(wav(frames))
 
-        return await self._deliver(ctx, _Action.make(ctx, "play", attempt_id.encode()), 1, deadline, send, AudioOutput)
+        return await self._deliver(ctx, _Action.make(ctx, "play", attempt_id.encode()), 1, deadline, send, AudioOutput, guard)

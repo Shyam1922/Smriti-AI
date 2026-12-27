@@ -6,7 +6,8 @@ import time
 from dataclasses import dataclass, field
 
 from ..core.errors import ServiceError
-from ..schemas.records import Consent, SessionInfo
+from ..schemas.records import ChapterConsent, Consent, SessionInfo
+from .chapter_state import bind, bound_action, finish, permissions
 from .store import SESSION_LIFE, Context, Store, Visit, from_micros
 
 FEEDBACK_LANGUAGES = ("en",)
@@ -95,6 +96,35 @@ class SessionService:
         if not speech:
             self._store.forget_voice(ctx.session_id)
         return ctx.consent
+
+    async def set_chapter_consent(self, ctx: Context, chapter_processing: bool) -> ChapterConsent:
+        if type(chapter_processing) is not bool:
+            raise ServiceError("invalid_input")
+
+        def work(v):
+            previous = bind(v, "consent", chapter_processing)
+            current, revision, *_ = permissions(v)
+            if previous:
+                if previous["result"] != str(revision):
+                    raise ServiceError("request_conflict")
+            elif current != chapter_processing:
+                v.db.execute(
+                    "INSERT INTO chapter_settings(session_id,allowed,revision) VALUES(?,?,1)"
+                    " ON CONFLICT(session_id) DO UPDATE SET allowed=excluded.allowed,revision=revision+1",
+                    (v.session_id, chapter_processing),
+                )
+                revision += 1
+                v.renew()
+            finish(v, str(revision))
+            if not chapter_processing:
+                return [r[0] for r in v.db.execute(
+                    "DELETE FROM voice_requests WHERE session_id=? AND book_id IS NOT NULL RETURNING token",
+                    (v.session_id,))]
+            return []
+
+        for token in await bound_action(self._store, ctx, work):
+            self._store.forget_voice(ctx.session_id, token)
+        return ChapterConsent(chapter_processing=chapter_processing)
 
     async def delete_session(self, cookie: str | None) -> None:
         if cookie:

@@ -1,0 +1,34 @@
+{
+  "fixture": true,
+  "version": "0.5",
+  "draft": 1,
+  "replaces": "The v0.4 cases with the same names.",
+  "cases": [
+    {
+      "after": "sample-only",
+      "setup": "Append spaces after the JSON object.",
+      "name": "oversize",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "large"
+      },
+      "request": {
+        "client_request_id": "large",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 413,
+      "response": {
+        "error": {
+          "code": "body_too_large",
+          "message": "Send a smaller request.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0,
+      "padding_bytes": 4194304
+    }
+  ]
+}

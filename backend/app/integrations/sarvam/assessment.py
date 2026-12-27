@@ -8,7 +8,7 @@ from pydantic import SecretStr
 
 from ...intelligence.assessment import assess
 from ...intelligence.prompts import messages
-from ...schemas.assessment import Assessment, ModelReply, SeedAnswer
+from ...schemas.assessment import Assessment, ChapterAnswer, ChapterReply, ModelReply, SeedAnswer
 
 _ENDPOINT = "https://api.sarvam.ai/v2/chat/completions"
 
@@ -31,7 +31,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _parse(response: httpx.Response) -> ModelReply:
+def _parse(response: httpx.Response, schema=ModelReply, invalid="unavailable"):
     if response.status_code == 429:
         delay = response.headers.get("Retry-After", "")
         seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay) <= 9 else 30
@@ -53,9 +53,9 @@ def _parse(response: httpx.Response) -> ModelReply:
         ):
             raise ValueError
         content = message["content"]
-        return ModelReply.model_validate(json.loads(content, object_pairs_hook=_unique_object))
+        return schema.model_validate(json.loads(content, object_pairs_hook=_unique_object))
     except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
-        raise AssessmentError("unavailable") from None
+        raise AssessmentError(invalid) from None
 
 
 async def assess_seed_answer(
@@ -64,7 +64,7 @@ async def assess_seed_answer(
     api_key: SecretStr,
     transport: httpx.AsyncBaseTransport,
     remaining_seconds: float = 20,
-) -> Assessment:
+) -> Assessment | ChapterReply:
     """Supply a non-retrying transport per call. This function owns and closes it."""
     budget = min(remaining_seconds, 20)
     if not budget > 0:
@@ -87,6 +87,18 @@ async def assess_seed_answer(
             },
         },
     }
+    if isinstance(submission, ChapterAnswer):
+        output = payload["response_format"]["json_schema"]
+        output["name"] = "chapter_assessment"
+        output["schema"] = ChapterReply.model_json_schema()
+        output["schema"]["$defs"]["ChapterJudgment"]["properties"]["idea_id"]["enum"] = [
+            idea.idea_id for idea in submission.ideas
+        ]
+        return await complete(payload, api_key, transport, budget, ChapterReply)
+    return assess(await complete(payload, api_key, transport, budget, ModelReply))
+
+
+async def complete(payload, api_key, transport, budget, schema, *, invalid="unavailable", timeout="assessment_timeout"):
     try:
         async with asyncio.timeout(budget):
             async with httpx.AsyncClient(
@@ -98,7 +110,7 @@ async def assess_seed_answer(
                     json=payload,
                 )
     except (TimeoutError, httpx.TimeoutException):
-        raise AssessmentError("assessment_timeout") from None
+        raise AssessmentError(timeout) from None
     except httpx.RequestError:
         raise AssessmentError("unavailable") from None
-    return assess(_parse(response))
+    return _parse(response, schema, invalid)

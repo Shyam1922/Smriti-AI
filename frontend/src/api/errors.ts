@@ -2,7 +2,7 @@ const OUR_SIDE = 'Something went wrong on our side. Please try again later.'
 
 /** What a student reads for each problem. Server text is never shown. */
 const messages = {
-  // Codes from the error table in contracts/api-contract.md, v0.3.
+  // Codes from the error tables in contracts/api-contract.md, v0.3 and v0.4.
   bad_json: OUR_SIDE,
   session_expired: 'Your session has ended. Start a new one to keep reading.',
   forbidden_origin: OUR_SIDE,
@@ -13,17 +13,25 @@ const messages = {
   challenge_closed: 'You have already finished this question. Start it again from the book.',
   in_progress: 'Your answer is still being checked. Wait a moment, then try again.',
   review_not_due: 'This review isn’t due yet. You can keep reading until then.',
+  book_limit: 'You already have 5 books of your own. Delete one to add another.',
+  replacement_unavailable: 'This question can’t be changed now. Answer it, or go back to the book.',
   audio_too_large: 'That recording is too long. Keep it under 60 seconds, or type your answer.',
+  body_too_large: 'That is too much text for one book. Choose fewer pages.',
   unsupported_media: 'We couldn’t use that recording. Record again, or type your answer.',
   invalid_input: 'We couldn’t use that. Check what you entered, then try again.',
   silence: 'We couldn’t hear anything. Record again, or type your answer.',
+  no_question:
+    'Smriti couldn’t write a good question for this page. You can keep reading, or try again, which uses one more of today’s requests.',
   // For a short pause and for the daily limits, which can be the student's own or the whole app's.
   rate_limited: 'Smriti has reached its limit for now, but you can keep reading.',
   internal_error: OUR_SIDE,
   unavailable: 'This isn’t available right now. Try again in a moment.',
   speech_timeout: 'The voice service took too long. Try again in a moment.',
   assessment_timeout: 'Checking took too long. Your answer is still here, so try again.',
+  generation_timeout:
+    'Writing the question took too long. You can keep reading, or try again, which uses one more of today’s requests.',
   // Problems the browser finds before the server can answer.
+  page_hidden: 'That page has an open question, so it stays hidden. Continue the question, or choose to show the page.',
   no_connection: 'We couldn’t connect. Check your internet, then try again.',
   no_response: 'This is taking too long. Try again in a moment.',
   bad_response: OUR_SIDE,
@@ -33,15 +41,29 @@ export type ErrorCode = keyof typeof messages
 /** Replaces the general words above, which are mostly about a typed answer. */
 type Wording = Partial<Record<ErrorCode, string>>
 
+const NO_VOICE = 'Voice isn’t available right now.'
+
 export const recordingWording: Wording = {
+  unavailable: `${NO_VOICE} Type your answer instead.`,
   in_progress: 'We’re still writing down what you said.',
   // The words were ready, but they never arrived and the server no longer has them.
   request_conflict: 'We couldn’t get the words from that recording. Record again, or type your answer.',
 }
 
 export const listeningWording: Wording = {
+  unavailable: `${NO_VOICE} You can still read your feedback here.`,
   in_progress: 'The sound isn’t ready yet.',
   request_conflict: 'We couldn’t get the sound. Press Listen to the feedback again.',
+}
+
+export const questionWording: Wording = {
+  in_progress: 'Your question is still being written. Wait a moment, then try again.',
+}
+
+export const bookWording: Wording = {
+  in_progress: 'Your book is still being added. Wait a moment, then try again.',
+  // It was added by an earlier press, and then deleted.
+  request_conflict: 'That book was added and then deleted. Press Add book to add it again.',
 }
 
 export class ApiError extends Error {
@@ -51,6 +73,9 @@ export class ApiError extends Error {
   /** Seconds to wait before trying again, when the server gives a time. */
   readonly retryAfter: number | null
   readonly receivedAt = new Date()
+  /** True when our server itself ended the request. False when it may still
+   *  have worked, for example because its reply got lost. */
+  isFinal = false
 
   constructor(code: ErrorCode, retryable: boolean, retryAfter: number | null = null, wording: Wording = {}) {
     super(wording[code] ?? messages[code])
@@ -77,8 +102,12 @@ export async function serverError(response: Response, wording?: Wording) {
     const { code, retryable } = error
     if (typeof code === 'string' && Object.hasOwn(messages, code) && typeof retryable === 'boolean') {
       const wait = response.headers.get('Retry-After') ?? ''
-      return new ApiError(code as ErrorCode, retryable, /^\d+$/.test(wait) ? Number(wait) : null, wording)
+      const problem = new ApiError(code as ErrorCode, retryable, /^\d+$/.test(wait) ? Number(wait) : null, wording)
+      problem.isFinal = code !== 'in_progress'
+      return problem
     }
   }
-  return response.status >= 502 ? new ApiError('unavailable', true) : new ApiError('bad_response', false)
+  return response.status >= 502
+    ? new ApiError('unavailable', true, null, wording)
+    : new ApiError('bad_response', false)
 }

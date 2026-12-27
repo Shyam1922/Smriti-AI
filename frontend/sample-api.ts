@@ -10,18 +10,24 @@ import pageTwo from '../contracts/fixtures/v0.3/sample-page.json' with { type: '
 import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' with { type: 'json' }
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
 import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
+import scenarios from '../contracts/fixtures/v0.4/scenarios.json' with { type: 'json' }
+import type { Book, Bookmark, Challenge } from './src/api/types.ts'
 import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
-/* Stands in for the backend until there is one. It only chooses which approved
-   example comes next: it reads no answer, sends nothing anywhere and forgets
-   everything when it stops. Times are the only change: a review is due as long
-   after the answer as in the example, counted from now.
-   Remove it from vite.config.ts to use a real server. */
+/* Stands in for the backend, so the app can be tried without one. The sample
+   book gives the approved examples. Questions and feedback about a student's own
+   chapter are always the same: nothing reads the chapter or the answer, nothing
+   is sent anywhere, and everything is forgotten when it stops. A review is due as
+   long after the answer as in the examples, counted from now. */
 
 type Reply = { status: number; body?: unknown; sound?: Uint8Array<ArrayBuffer> }
 type Input = Partial<{
   text_assessment: boolean
   speech: boolean
+  chapter_processing: boolean
+  title: string
+  text: string
+  book_id: string
   page: number
   review_of: string | null
   challenge_id: string
@@ -30,13 +36,34 @@ type Input = Partial<{
   source_viewed: boolean
 }>
 
-const ok = (body: unknown): Reply => ({ status: 200, body })
-
-function refuse(code: string): Reply {
-  const example = errors.cases.find(({ response }) => response.error.code === code)
-  if (!example) throw new Error(`no approved example for ${code}`)
-  return { status: example.status, body: example.response }
+type StoredBook = { book: Book; pages: string[][]; bookmark: Bookmark | null }
+type Question = Challenge & {
+  book_id: string
+  page: number
+  isReview: boolean
+  answered: boolean
+  closed: boolean
 }
+type Review = { challenge_id: string; book_id: string; page: number; due: number }
+
+const OWN_QUESTIONS = [
+  'What are the two main points on this page?',
+  'How would you explain this page to a friend?',
+]
+const OWN_HINT = 'What else does this page tell you?'
+const PAGE_LIMIT = 1200
+
+const ok = (body: unknown): Reply => ({ status: 200, body })
+const length = (text: string) => Array.from(text).length
+
+/** The approved example of an error, with its HTTP status. */
+export function approvedError(code: string): { status: number; body: unknown } {
+  for (const { status, response } of [...errors.cases, ...scenarios.cases]) {
+    if ('error' in response && response.error?.code === code) return { status, body: response }
+  }
+  throw new Error(`no approved example for ${code}`)
+}
+const refuse = approvedError
 
 /** Three soft notes, because the stand-in can't speak. */
 function tune() {
@@ -48,23 +75,116 @@ function tune() {
   return wavBytes(samples)
 }
 
+/** A shorter version of the real rules in backend/app/documents. */
+function splitPages(text: string) {
+  const pages: string[][] = []
+  let size = PAGE_LIMIT
+  const ends = /(?<=[.!?।॥]["'”’)]*\s+|\n[ \t]*\n\s*)(?=\S)|(?<=\n[ \t]*)(?=(?:[-*•]|\d+[.)])[ \t])/
+  for (const segment of text.split(ends)) {
+    if (size + length(segment) > PAGE_LIMIT) {
+      pages.push([])
+      size = 0
+    }
+    pages.at(-1)?.push(segment)
+    size += length(segment)
+  }
+  return pages
+}
+
 const emptySession = () => ({
   consent: null as { text_assessment?: boolean; speech?: boolean } | null,
-  bookmark: null as { book_id: string; page?: number } | null,
-  question: null as { challenge_id: string; source_viewed: boolean; answered: boolean; closed: boolean } | null,
-  questions: 0,
-  /** The next review, named by the question that was graded last. */
-  review: null as { challenge_id: string; due: number } | null,
+  chapters: null as boolean | null,
+  /** The stored pages of the sample are never split. */
+  books: new Map<string, StoredBook>([['seed', { book: openingNew.response.book, pages: [], bookmark: null }]]),
+  /** Book IDs, the last used one first. */
+  recent: [] as string[],
+  questions: [] as Question[],
+  /** At most one for each page, named by the question that was graded last. */
+  reviews: [] as Review[],
   results: new Map<string | undefined, Reply>(),
-  attempts: new Set<string | undefined>(),
+  attempts: new Map<string | undefined, string>(),
+  /** What each activity ID made: a book or a question. */
+  made: new Map<string, string>(),
+  added: 0,
+  asked: 0,
 })
+type Session = ReturnType<typeof emptySession>
+
+const wire = ({ challenge_id, question, language, source_viewed }: Question): Challenge => ({
+  challenge_id,
+  question,
+  language,
+  source_viewed,
+})
+const located = (question: Question) => ({ ...wire(question), book_id: question.book_id, page: question.page })
+
+const canReplace = ({ book_id, answered, isReview, closed }: Question) =>
+  book_id !== 'seed' && !answered && !isReview && !closed
+
+function use(session: Session, bookId: string, id: string | null) {
+  if (id) session.recent = [bookId, ...session.recent.filter((other) => other !== bookId)]
+}
+
+function listBooks({ books, recent, questions, chapters }: Session) {
+  const place = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length)
+  const ids = [...books.keys()].toSorted((a, b) => place(a) - place(b) || (a < b ? -1 : 1))
+  const open = questions.filter(({ closed }) => !closed)
+  return {
+    books: ids.map((id) => ({
+      book: books.get(id)?.book,
+      kind: id === 'seed' ? 'sample' : 'private',
+      bookmark: books.get(id)?.bookmark,
+      open_challenges: open
+        .filter(({ book_id }) => book_id === id)
+        .toSorted((a, b) => a.page - b.page)
+        .map(located),
+    })),
+    chapter_processing: chapters,
+    replaceable_ids: open.filter(canReplace).map(({ challenge_id }) => challenge_id).toSorted(),
+  }
+}
+
+/** The first two parts of the page. The first answer always has only the first one. */
+function ownFeedback(question: Question, parts: string[], isComplete: boolean) {
+  let start = 0
+  const ideas = parts.slice(0, 2).map((part, index) => {
+    const from = start + length(part) - length(part.trimStart())
+    const excerpt = part.trim()
+    start += length(part)
+    const covered = isComplete || index === 0
+    return {
+      idea_id: `idea-${index + 1}`,
+      status: covered ? 'covered' : 'missing',
+      message: covered ? `You explained the ${index ? 'second' : 'first'} point.` : 'This idea is missing.',
+      evidence: { page: question.page, start: from, end: from + length(excerpt), excerpt },
+    }
+  })
+  return { language: 'en', result: isComplete ? 'complete' : 'partial', ideas, hint: isComplete ? null : OWN_HINT, retry_allowed: !isComplete }
+}
 
 /** `now` gives the time in milliseconds. Tests pass their own clock. */
 export function createSampleApi(now = Date.now) {
-  let session: ReturnType<typeof emptySession> | null = null
+  let session: Session | null = null
 
-  /** `path` comes after /api/v1. */
-  return (method: string, path: string, input: Input = {}): Reply => {
+  const ask = (current: Session, bookId: string, page: number, more: Partial<Question>): Question => {
+    current.asked += 1
+    const question = {
+      ...challenge.response,
+      challenge_id: `q${current.asked}`,
+      source_viewed: false,
+      book_id: bookId,
+      page,
+      isReview: false,
+      answered: false,
+      closed: false,
+      ...more,
+    }
+    current.questions.push(question)
+    return question
+  }
+
+  /** `path` comes after /api/v1, and `id` is the activity ID. */
+  return (method: string, path: string, input: Input = {}, id: string | null = null): Reply => {
     const route = `${method} ${path}`
     if (route === 'POST /sessions') {
       const status = session ? 200 : 201
@@ -77,101 +197,189 @@ export function createSampleApi(now = Date.now) {
     }
     if (!session) return refuse('session_expired')
 
-    const { question, review } = session
+    const { books, questions, reviews, made } = session
+    const [, area, target = '', action, last] = path.split('/')
+    const stored = books.get(target)
+
+    /** What this ID made before, or undefined if it is new. */
+    const replay = (): Reply | undefined => {
+      const earlier = questions.find(({ challenge_id }) => challenge_id === made.get(id ?? ''))
+      return earlier && (earlier.closed ? refuse('challenge_closed') : ok(wire(earlier)))
+    }
+
     switch (route) {
       case 'PUT /sessions/current/consent':
         session.consent = { text_assessment: input.text_assessment, speech: input.speech }
         return ok(session.consent)
 
+      case 'PUT /sessions/current/chapter-consent':
+        if (!id) return refuse('invalid_input')
+        session.chapters = input.chapter_processing ?? false
+        return ok({ chapter_processing: session.chapters })
+
+      case 'GET /books':
+        return ok(listBooks(session))
+
+      case 'POST /books': {
+        const { client_request_id, title = '', text = '' } = input
+        if (!id || id !== client_request_id || !title.trim() || !text.trim()) return refuse('invalid_input')
+        if (length(title) > 80 || length(text) > 600_000) return refuse('invalid_input')
+        const earlier = made.get(id)
+        if (earlier) {
+          const same = books.get(earlier)
+          return same ? ok(same.book) : refuse('request_conflict')
+        }
+        if (books.size > 5) return refuse('book_limit')
+        session.added += 1
+        const book_id = `b${session.added}`
+        const pages = splitPages(text)
+        const book = { book_id, title, language: 'und', total_pages: pages.length }
+        books.set(book_id, { book, pages, bookmark: null })
+        made.set(id, book_id)
+        use(session, book_id, id)
+        return { status: 201, body: book }
+      }
+
       case 'GET /reader/open': {
-        const open = question && !question.closed
-        const due_at = review && new Date(review.due).toISOString()
+        const [first] = listBooks(session).books
+        const open = questions.findLast(({ closed }) => !closed)
+        const due_at = reviews.length ? new Date(Math.min(...reviews.map(({ due }) => due))).toISOString() : null
         return ok({
-          ...openingNew.response,
-          bookmark: session.bookmark,
-          due_reviews:
-            review && review.due <= now()
-              ? [{ challenge_id: review.challenge_id, book_id: 'seed', page: 2, due_at }]
-              : [],
+          book: first?.book,
+          bookmark: first?.bookmark,
+          due_reviews: reviews
+            .filter(({ due }) => due <= now())
+            .toSorted((a, b) => a.due - b.due)
+            .map(({ due, ...review }) => ({ ...review, due_at: new Date(due).toISOString() })),
           next_review_at: due_at,
-          open_challenge: open
-            ? {
-                ...challenge.response,
-                challenge_id: question.challenge_id,
-                source_viewed: question.source_viewed,
-                book_id: 'seed',
-                page: 2,
-              }
-            : null,
+          open_challenge: open ? located(open) : null,
         })
       }
 
-      case 'GET /books/seed/pages/1':
-        return ok(pageOne.response)
-
-      case 'GET /books/seed/pages/2':
-        return ok(pageTwo.response)
-
-      case 'PUT /bookmarks/seed':
-        session.bookmark = { book_id: 'seed', page: input.page }
-        return ok(session.bookmark)
-
       case 'POST /challenges': {
-        if (input.page !== 2) return refuse('not_found')
-        if (input.review_of) {
-          const isDue = review?.challenge_id === input.review_of && review.due <= now()
+        const { book_id = '', page = 0, review_of } = input
+        const book = books.get(book_id)
+        if (!book) return refuse('not_found')
+        const isOwn = book_id !== 'seed'
+        if (isOwn && !id) return refuse('invalid_input')
+        if (isOwn ? (book.pages[page - 1]?.length ?? 0) < 2 : page !== 2) return refuse('not_found')
+        const earlier = isOwn && replay()
+        if (earlier) return earlier
+
+        const onPage = questions.filter((question) => question.book_id === book_id && question.page === page)
+        const open = onPage.find(({ closed }) => !closed)
+        if (review_of) {
+          const isDue = reviews.some(({ challenge_id, due }) => challenge_id === review_of && due <= now())
           if (!isDue) return refuse('review_not_due')
         }
+        use(session, book_id, id)
+        if (open && open.challenge_id !== review_of) return ok(wire(open))
+
         // Starting a review closes the question it repeats, even a half answered one.
-        const isNew = !question || question.closed || question.challenge_id === input.review_of
-        if (isNew) {
-          session.questions += 1
-          const challenge_id = `q${session.questions}`
-          session.question = { challenge_id, source_viewed: false, answered: false, closed: false }
-        }
-        const { challenge_id, source_viewed } = session.question ?? challenge.response
-        return { status: isNew ? 201 : 200, body: { ...challenge.response, challenge_id, source_viewed } }
+        const written = onPage.at(-1)
+        if (isOwn && !written && !session.chapters) return refuse('consent_required')
+        if (open) open.closed = true
+        const own = { question: written?.question ?? OWN_QUESTIONS[0] }
+        const next = ask(session, book_id, page, { ...(isOwn && own), isReview: written !== undefined })
+        if (isOwn && id) made.set(id, next.challenge_id)
+        return { status: 201, body: wire(next) }
       }
 
       case 'POST /attempts': {
+        const question = questions.find(({ challenge_id }) => challenge_id === input.challenge_id)
+        if (!question) return refuse('not_found')
         const earlier = session.results.get(input.client_request_id)
         if (earlier) return earlier
-        if (!session.consent?.text_assessment) return refuse('consent_required')
-        if (!question || input.challenge_id !== question.challenge_id) return refuse('not_found')
+        const isOwn = question.book_id !== 'seed'
+        if (!session.consent?.text_assessment || (isOwn && !session.chapters)) return refuse('consent_required')
         if (question.closed) return refuse('challenge_closed')
 
         // The first answer is always partly right, and the second is always complete.
         const assisted = question.source_viewed || input.source_viewed
         const example = !question.answered ? partialAnswer : assisted ? assistedRetry : successfulRetry
-        question.closed = question.answered
+        const isComplete = question.answered
+        question.closed = isComplete
         question.answered = true
         const { assessed_at, next_review_at } = example.response
         const due = now() + Date.parse(next_review_at) - Date.parse(assessed_at)
-        session.review = { challenge_id: question.challenge_id, due }
+        const { challenge_id, book_id, page } = question
+        session.reviews = [
+          ...reviews.filter((review) => review.book_id !== book_id || review.page !== page),
+          { challenge_id, book_id, page, due },
+        ]
+        const parts = books.get(book_id)?.pages[page - 1] ?? []
+        const attempt_id = isOwn ? `own-${session.attempts.size + 1}` : example.response.attempt_id
         const result = ok({
-          ...example.response,
-          challenge_id: question.challenge_id,
+          ...(isOwn ? ownFeedback(question, parts, isComplete) : example.response),
+          attempt_id,
+          challenge_id,
           assessed_at: new Date(now()).toISOString(),
           next_review_at: new Date(due).toISOString(),
         })
         session.results.set(input.client_request_id, result)
-        session.attempts.add(example.response.attempt_id)
+        session.attempts.set(attempt_id, book_id)
         return result
       }
 
       case 'POST /speech/transcribe':
         return session.consent?.speech ? ok(transcript.response) : refuse('consent_required')
 
-      case 'POST /speech/synthesize':
-        if (!session.attempts.has(input.attempt_id)) return refuse('not_found')
-        return session.consent?.speech ? { status: 200, sound: tune() } : refuse('consent_required')
+      case 'POST /speech/synthesize': {
+        const bookId = session.attempts.get(input.attempt_id)
+        if (!bookId || !books.has(bookId)) return refuse('not_found')
+        const allowed = session.consent?.speech && (bookId === 'seed' || session.chapters)
+        return allowed ? { status: 200, sound: tune() } : refuse('consent_required')
+      }
     }
 
-    if (method === 'PUT' && path.endsWith('/source-view')) {
-      if (!question || path !== `/challenges/${question.challenge_id}/source-view`) return refuse('not_found')
+    if (area === 'books' && action === 'pages' && method === 'GET') {
+      const page = Number(last)
+      const sample = [pageOne, pageTwo][page - 1]
+      const parts = stored?.pages[page - 1]
+      if (target === 'seed' ? !sample : !parts) return refuse('not_found')
+      use(session, target, id)
+      if (!parts) return ok(sample?.response)
+      const { total_pages, language } = stored?.book ?? {}
+      return ok({ book_id: target, page, total_pages, language, text: parts.join(''), recall_available: parts.length > 1 })
+    }
+
+    if (area === 'books' && !action && method === 'DELETE') {
+      if (!id) return refuse('invalid_input')
+      if (target === 'seed' || !stored) return refuse('not_found')
+      books.delete(target)
+      session.recent = session.recent.filter((other) => other !== target)
+      session.questions = questions.filter(({ book_id }) => book_id !== target)
+      session.reviews = reviews.filter(({ book_id }) => book_id !== target)
+      return { status: 204 }
+    }
+
+    if (area === 'bookmarks' && method === 'PUT') {
+      if (!stored || !input.page) return refuse('not_found')
+      stored.bookmark = { book_id: target, page: input.page }
+      use(session, target, id)
+      return ok(stored.bookmark)
+    }
+
+    const question = area === 'challenges' ? questions.find(({ challenge_id }) => challenge_id === target) : undefined
+    if (question && action === 'source-view' && method === 'PUT') {
       if (question.closed && !question.source_viewed) return refuse('challenge_closed')
       question.source_viewed = true
       return ok({ source_viewed: true })
+    }
+    if (question && action === 'replace' && method === 'POST') {
+      if (!id) return refuse('invalid_input')
+      const earlier = replay()
+      if (earlier) return earlier
+      if (question.closed) return refuse('challenge_closed')
+      if (!canReplace(question)) return refuse('replacement_unavailable')
+      if (!session.chapters) return refuse('consent_required')
+      question.closed = true
+      const { book_id, page, source_viewed } = question
+      const text = OWN_QUESTIONS.find((other) => other !== question.question)
+      const next = ask(session, book_id, page, { ...(text && { question: text }), source_viewed })
+      made.set(id, next.challenge_id)
+      use(session, book_id, id)
+      return { status: 201, body: wire(next) }
     }
     return refuse('not_found')
   }
@@ -187,12 +395,16 @@ export function sampleApi(): Plugin {
       const answer = createSampleApi()
       const handle = async (request: IncomingMessage, response: ServerResponse) => {
         const isJson = request.headers['content-type'] === 'application/json'
+        const id = request.headers['x-activity-id']
         let text = ''
         // A recording is received and dropped. Nothing listens to it.
         for await (const chunk of request) if (isJson) text += chunk
-        const { status, body, sound } = answer(request.method ?? '', request.url ?? '', text ? JSON.parse(text) : {})
+        const input: Input = text ? JSON.parse(text) : {}
+        const url = request.url ?? ''
+        const { status, body, sound } = answer(request.method ?? '', url, input, typeof id === 'string' ? id : null)
         // Sarvam takes a few seconds, so the waiting messages can be seen here too.
-        if (/^.(attempts|speech)/.test(request.url ?? '')) await new Promise((done) => setTimeout(done, 1500))
+        const isWritten = status === 201 && (url.endsWith('/replace') || input.book_id?.startsWith('b'))
+        if (isWritten || /^.(attempts|speech)/.test(url)) await new Promise((done) => setTimeout(done, 1500))
         response.writeHead(status, {
           'Content-Type': sound ? 'audio/wav' : 'application/json',
           'Cache-Control': 'no-store',

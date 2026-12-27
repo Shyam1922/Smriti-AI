@@ -5,6 +5,7 @@ Only the answer checker is made up. It gives the statuses in the example.
 import time
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 
 from backend.app import main
@@ -15,7 +16,7 @@ from backend.app.main import create_app
 from backend.app.schemas.assessment import ModelReply
 from backend.app.services.bundle import Services
 from backend.tests.http.conftest import ORIGIN, Site, TestClient
-from backend.tests.http.sample_services import example
+from backend.tests.http.sample_services import CHAPTER_STEPS, example
 
 # The examples name the two ideas i1 and i2.
 IDEAS = {"i1": "storage", "i2": "germination"}
@@ -217,6 +218,24 @@ class TestStart:
         settings.setenv("SMRITI_LIVE_CHECKS", "1")
         assert self.answer_once(main.start()).json()["result"] == "complete"
         assert asked == [example("partial-answer")["request"]["answer"]]
+
+    @pytest.mark.parametrize("checks", ["0", "1"])
+    def test_a_chapter_is_saved_but_reaches_sarvam_only_with_its_own_switch(self, settings, checks):
+        settings.setenv("SMRITI_LIVE_CHECKS", checks)
+        settings.delenv("SMRITI_LIVE_CHAPTERS", raising=False)
+        settings.setattr(httpx, "AsyncHTTPTransport", lambda **_: pytest.fail("called Sarvam"))
+        with TestClient(main.start(), base_url=ORIGIN, headers={"Origin": ORIGIN}) as browser:
+
+            def send(method, path, body, activity_id):
+                return browser.request(method, f"/api/v1{path}", json=body, headers={"X-Activity-ID": activity_id})
+
+            send("POST", "/sessions", {}, "start")
+            chapter = {**CHAPTER_STEPS["created"]["request"], "client_request_id": "add1"}
+            book = send("POST", "/books", chapter, "add1")
+            assert (book.status_code, book.json()["total_pages"]) == (201, 1)
+            send("PUT", "/sessions/current/chapter-consent", {"chapter_processing": True}, "permit")
+            question = {"book_id": book.json()["book_id"], "page": 1, "review_of": None}
+            assert refused(send("POST", "/challenges", question, "ask"), (503, "unavailable"))
 
     def test_starting_again_keeps_the_data(self, settings):
         with TestClient(main.start(), base_url=ORIGIN, headers={"Origin": ORIGIN}) as browser:

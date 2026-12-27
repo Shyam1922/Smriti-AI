@@ -1,19 +1,22 @@
 """Opening the app, reading pages and saving a place."""
-import sqlite3
-
 from ..core.errors import ServiceError
-from ..schemas.records import Book, Bookmark, OpenChallenge, Opening, Page
+from ..schemas.records import Bookmark, Opening, Page
+from .books import library
+from .chapter_state import owned, select_book
 from .reviews import summary
 from .store import Context, Store, Visit
 
 
-def find_page(db: sqlite3.Connection, book_id: str, page: int) -> Page:
-    book = db.execute("SELECT language, total_pages FROM books WHERE book_id = ?", (book_id,)).fetchone()
+def find_page(visit: Visit, book_id: str, page: int) -> Page:
+    db = visit.db
+    book = owned(visit, book_id)
     # Compare here, because the database can't hold a very large number.
     if book is None or not 1 <= page <= book["total_pages"]:
         raise ServiceError("not_found")
     row = db.execute(
-        "SELECT text, EXISTS (SELECT 1 FROM questions WHERE book_id = pages.book_id AND page = pages.page) AS asks"
+        "SELECT text, EXISTS (SELECT 1 FROM questions WHERE book_id = pages.book_id AND page = pages.page AND current)"
+        " OR EXISTS (SELECT 1 FROM page_segments s WHERE s.book_id=pages.book_id AND s.page=pages.page"
+        " AND json_array_length(ends)>=2 AND length(pages.text)<=1200) AS asks"
         " FROM pages WHERE book_id = ? AND page = ?",
         (book_id, page),
     ).fetchone()
@@ -35,25 +38,19 @@ class ReadingService:
 
     async def open_reader(self, ctx: Context) -> Opening:
         def work(visit: Visit) -> Opening:
-            book = visit.db.execute(
-                "SELECT book_id, title, language, total_pages FROM books ORDER BY book_id LIMIT 1"
-            ).fetchone()
-            if book is None:
+            snapshot = library(visit)
+            if not snapshot.books:
                 raise ServiceError("unavailable")
-            bookmark = visit.db.execute(
-                "SELECT book_id, page FROM bookmarks WHERE session_id = ? AND book_id = ?",
-                (visit.session_id, book["book_id"]),
-            ).fetchone()
-            question = visit.db.execute(
-                "SELECT challenge_id, question, language, source_viewed, book_id, page"
-                " FROM challenges JOIN questions USING (question_id)"
-                " WHERE session_id = ? AND closed = 0 ORDER BY challenges.rowid DESC LIMIT 1",
-                (visit.session_id,),
-            ).fetchone()
+            selected = snapshot.books[0]
+            active = {q.challenge_id: q for entry in snapshot.books for q in entry.open_challenges}
+            question = next((active[row[0]] for row in visit.db.execute(
+                "SELECT challenge_id FROM challenges LEFT JOIN challenge_order USING(challenge_id)"
+                " WHERE session_id=? AND NOT closed ORDER BY sequence DESC,challenges.rowid DESC",
+                (visit.session_id,)) if row[0] in active), None)
             return Opening(
-                book=Book(**book),
-                bookmark=bookmark and Bookmark(**bookmark),
-                open_challenge=question and OpenChallenge(**question),
+                book=selected.book,
+                bookmark=selected.bookmark,
+                open_challenge=question,
                 **dict(summary(visit)),
             )
 
@@ -61,8 +58,8 @@ class ReadingService:
 
     async def read_page(self, ctx: Context, book_id: str, page: int) -> Page:
         def work(visit: Visit) -> Page:
-            found = find_page(visit.db, book_id, page)
-            visit.renew()
+            found = find_page(visit, book_id, page)
+            select_book(visit, book_id)
             return found
 
         # Without an activity ID nothing is saved, so other students needn't wait.
@@ -70,13 +67,13 @@ class ReadingService:
 
     async def save_bookmark(self, ctx: Context, book_id: str, page: int) -> Bookmark:
         def work(visit: Visit) -> Bookmark:
-            find_page(visit.db, book_id, page)
+            find_page(visit, book_id, page)
             visit.db.execute(
                 "INSERT INTO bookmarks (session_id, book_id, page) VALUES (?, ?, ?)"
                 " ON CONFLICT (session_id, book_id) DO UPDATE SET page = excluded.page",
                 (visit.session_id, book_id, page),
             )
-            visit.renew()
+            select_book(visit, book_id)
             return Bookmark(book_id=book_id, page=page)
 
         return await self._store.visit(ctx, work)

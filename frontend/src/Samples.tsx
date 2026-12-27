@@ -1,9 +1,12 @@
-import { useState, type ComponentProps } from 'react'
+import { useState } from 'react'
+import type { Library, LibraryEntry, OpenChallenge } from './api/types'
+import { AddBook, EMPTY_DRAFT, type BookDraft } from './components/AddBook'
 import { Feedback, type FeedbackResult } from './components/Feedback'
+import { Home } from './components/Home'
 import { Reader, type BookPage } from './components/Reader'
 import { Recall } from './components/Recall'
-import { Resume } from './components/Resume'
 import type { IdeaStatus } from './lib/evidence'
+import type { Shelf } from './lib/shelf'
 
 const swatches = [
   { name: 'Leaf paper', className: 'bg-leaf' },
@@ -14,9 +17,8 @@ const swatches = [
   { name: 'Border green', className: 'bg-edge' },
 ]
 
-type ResumeSample = {
-  name: string
-} & Pick<ComponentProps<typeof Resume>, 'reviewPage' | 'question' | 'savedPage' | 'hiddenPage' | 'nextReview'>
+type HomeSample = { name: string; shelf: Shelf }
+type AddSample = { name: string; added: BookDraft }
 
 type ReaderSample = {
   name: string
@@ -32,6 +34,7 @@ type RecallSample = {
   questionLanguage: string
   sourceViewed: boolean
   draft: string
+  canReplace?: boolean
 }
 
 type FeedbackSample = {
@@ -159,6 +162,7 @@ const recallSamples: RecallSample[] = [
   { ...firstRecall, name: 'After a reload', sourceViewed: true },
   { ...firstRecall, name: 'Long answer', draft: `${partialAnswer} `.repeat(40).slice(0, 1990) },
   { ...firstRecall, name: 'Hindi question', question: hindiQuestion, questionLanguage: 'hi' },
+  { ...firstRecall, name: 'Own book', question: 'Why do monsoon winds blow from the sea?', canReplace: true },
 ]
 const oneRemembered = seedSample('One remembered', partialAnswer, 'covered', 'missing')
 const allRemembered = seedSample(
@@ -210,27 +214,96 @@ const feedbackSamples: FeedbackSample[] = [
   },
 ]
 
-const openQuestion: ResumeSample = {
-  name: 'Question left open',
-  reviewPage: null,
-  question: { text: seedQuestion, language: 'en' },
-  savedPage: null,
-  hiddenPage: 2,
-  nextReview: inMinutes(10),
+const question = (book_id: string, page: number, text: string, language = 'en'): OpenChallenge => ({
+  challenge_id: `${book_id}-${page}`,
+  question: text,
+  language,
+  source_viewed: false,
+  book_id,
+  page,
+})
+const seedBook: LibraryEntry = {
+  book: { book_id: 'seed', title: firstReader.title, language: 'en', total_pages: 2 },
+  kind: 'sample',
+  bookmark: null,
+  open_challenges: [],
 }
-const resumeSamples: ResumeSample[] = [
-  openQuestion,
-  { ...openQuestion, name: 'Review due', reviewPage: 2, savedPage: 1, nextReview: null },
-  { ...openQuestion, name: 'Only a saved place', question: null, savedPage: 2, hiddenPage: null, nextReview: inMinutes(24 * 60) },
-  { ...openQuestion, name: 'Saved page is hidden', savedPage: 2 },
+const ownBook = (book_id: string, title: string, total_pages: number): LibraryEntry => ({
+  book: { book_id, title, language: 'und', total_pages },
+  kind: 'private',
+  bookmark: null,
+  open_challenges: [],
+})
+const monsoon = ownBook('b1', 'Monsoon winds', 3)
+const savedOn = (entry: LibraryEntry, page: number): LibraryEntry => ({
+  ...entry,
+  bookmark: { book_id: entry.book.book_id, page },
+})
+const library = (...books: LibraryEntry[]): Library => ({ books, chapter_processing: true, replaceable_ids: [] })
+const due = (book_id: string, page: number) => ({ challenge_id: book_id, book_id, page, due_at: inMinutes(-5) })
+
+const seedOpen: LibraryEntry = { ...seedBook, open_challenges: [question('seed', 2, seedQuestion)] }
+const firstHome: HomeSample = {
+  name: 'Question left open',
+  shelf: { library: library(seedOpen), reviews: [], nextReview: inMinutes(10) },
+}
+const homeSamples: HomeSample[] = [
+  firstHome,
+  {
+    name: 'Two reviews due',
+    shelf: {
+      library: library(savedOn(monsoon, 1), savedOn(seedBook, 2)),
+      reviews: [due('b1', 1), due('seed', 2)],
+      nextReview: inMinutes(-5),
+    },
+  },
+  { name: 'Saved page is hidden', shelf: { library: library(savedOn(seedOpen, 2)), reviews: [], nextReview: null } },
+  {
+    name: 'Five books',
+    shelf: {
+      library: library(
+        monsoon,
+        ownBook('b2', 'Chapter 4: The Making of a Global World and its Economy before the First World War', 5),
+        ownBook('b3', 'मानसूनी हवाएँ', 2),
+        ownBook('b4', 'Photosynthesis', 1),
+        ownBook('b5', 'Human eye', 4),
+        seedBook,
+      ),
+      reviews: [],
+      nextReview: inMinutes(24 * 60),
+    },
+  },
+]
+const monsoonText =
+  'In summer, land heats up faster than the sea. The warm air over the land rises and leaves low pressure behind. Moist air from the sea flows in to fill it and brings rain.'
+const chosenPdf = (pages: string[]): BookDraft => ({
+  title: 'Monsoon winds',
+  text: '',
+  pdf: { name: 'Class 10 Geography, the climate of India', pages },
+  from: '1',
+  to: String(pages.length),
+})
+const addSamples: AddSample[] = [
+  { name: 'Empty', added: EMPTY_DRAFT },
+  { name: 'Pasted text', added: { ...EMPTY_DRAFT, title: 'Monsoon winds', text: monsoonText } },
+  { name: 'PDF chosen', added: chosenPdf([`${monsoonText}\n\n${monsoonText}`, monsoonText]) },
+  { name: 'Too many pages', added: chosenPdf(Array.from({ length: 400 }, () => monsoonText.repeat(10))) },
 ]
 
 const sampleGroups = [
-  { title: 'Coming back', samples: resumeSamples },
+  { title: 'Your books', samples: homeSamples },
+  { title: 'Add a book', samples: addSamples },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
   { title: 'Feedback screen', samples: feedbackSamples },
 ]
+
+type Sample = HomeSample | AddSample | ReaderSample | RecallSample | FeedbackSample
+
+function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) {
+  const [draft, setDraft] = useState(sample.added)
+  return <AddBook draft={draft} onChange={setDraft} onAdd={onAdd} />
+}
 
 function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (button: string) => void }) {
   const [number, setNumber] = useState(sample.startPage)
@@ -255,7 +328,7 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
 /** Every screen with sample data, including the rare ones. Only for development:
  *  it opens at /samples.html and is not part of the built app. */
 export function Samples() {
-  const [selected, setSelected] = useState<ResumeSample | ReaderSample | RecallSample | FeedbackSample>(openQuestion)
+  const [selected, setSelected] = useState<Sample>(firstHome)
   const [draft, setDraft] = useState('')
   const [pressed, setPressed] = useState('')
 
@@ -293,19 +366,17 @@ export function Samples() {
       </header>
 
       <section aria-label="Sample screen">
-        {'reviewPage' in selected ? (
-          <Resume
-            title={firstReader.title}
-            titleLanguage="en"
-            reviewPage={selected.reviewPage}
-            question={selected.question}
-            savedPage={selected.savedPage}
-            hiddenPage={selected.hiddenPage}
-            nextReview={selected.nextReview}
-            onReview={() => setPressed('Start the review')}
-            onContinue={() => setPressed('Continue the question')}
-            onOpenPage={(page) => setPressed(`Open page ${page}`)}
+        {'shelf' in selected ? (
+          <Home
+            shelf={selected.shelf}
+            greeting
+            onAnswer={(_, page) => setPressed(`Answer about page ${page}`)}
+            onRead={(_, page) => setPressed(`Read page ${page}`)}
+            onDelete={() => setPressed('Delete')}
+            onAdd={() => setPressed('Add a book')}
           />
+        ) : 'added' in selected ? (
+          <SampleAdd key={selected.name} sample={selected} onAdd={() => setPressed('Add book')} />
         ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
         ) : 'feedback' in selected ? (
@@ -334,6 +405,7 @@ export function Samples() {
             sourceViewed={selected.sourceViewed}
             onCheck={() => setPressed('Check answer')}
             onShowInBook={() => setPressed('Show in book')}
+            onReplace={selected.canReplace ? () => setPressed('Ask me something else') : undefined}
           />
         )}
         <p aria-live="polite" className="text-soft mt-3 min-h-6">

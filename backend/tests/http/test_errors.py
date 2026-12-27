@@ -1,27 +1,43 @@
 """Every refusal has the approved status and wording, and nothing private ever leaks."""
 import json
 import logging
+import re
+from pathlib import Path
 
 import pytest
 
 from backend.app.api.errors import ERRORS
 from backend.app.core.errors import ServiceError
-from backend.tests.http.sample_services import example
+from backend.tests.http.sample_services import CHAPTER_STEPS, example
 
-CASES = example("errors")["cases"]
+CONTRACT = Path(__file__).parents[3] / "contracts" / "v0.4" / "api-contract.md"
+CASES = example("errors")["cases"] + [
+    {
+        "status": int(status),
+        "response": {"error": {"code": code, "retryable": again == "true", "message": message, "language": "en"}},
+    }
+    for status, code, again, message in re.findall(
+        r"^\| (\d{3}) \| (\w+) \| (true|false) \| (.+) \|$", CONTRACT.read_text(encoding="utf-8"), re.M
+    )
+]
 SECRET = "my private answer"
 
-# Method, path and a JSON body that works. Together these are all twelve routes.
+# Method, path and a JSON body that works. Together these are all seventeen routes.
 # A recording is not JSON, so test_speech.py has its own tests for that body.
 ROUTES = [
     ("POST", "/sessions", {}),
     ("DELETE", "/sessions/current", None),
     ("PUT", "/sessions/current/consent", {"text_assessment": True, "speech": False}),
+    ("PUT", "/sessions/current/chapter-consent", {"chapter_processing": True}),
     ("GET", "/reader/open", None),
+    ("GET", "/books", None),
+    ("POST", "/books", {**CHAPTER_STEPS["created"]["request"], "client_request_id": "r1"}),
+    ("DELETE", "/books/b1", None),
     ("GET", "/books/seed/pages/1", None),
     ("PUT", "/bookmarks/seed", {"page": 2}),
     ("POST", "/challenges", {"book_id": "seed", "page": 2, "review_of": None}),
     ("PUT", "/challenges/q1/source-view", {"source_viewed": True}),
+    ("POST", "/challenges/q1/replace", {}),
     ("POST", "/attempts", example("partial-answer")["request"]),
     ("POST", "/speech/transcribe", None),
     ("POST", "/speech/synthesize", {"attempt_id": "a1"}),
@@ -30,6 +46,10 @@ ROUTES = [
 WRITES = [route for route in ROUTES if route[0] != "GET"]
 WITH_BODY = [route for route in ROUTES if route[2] is not None]
 FOR_STUDENTS = [route for route in ROUTES if route[1] not in ("/sessions", "/sessions/current")]
+
+
+def allowed(path):
+    return ", ".join(sorted(route[0] for route in ROUTES if route[1] == path))
 
 
 def assert_error(response, code):
@@ -94,16 +114,16 @@ def test_other_websites_cannot_change_anything(site, method, path, body, origin)
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ROUTES)
-def test_a_wrong_method_names_the_right_one(site, method, path, body):
-    for other in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"} - {method}:
+def test_a_wrong_method_names_the_right_ones(site, method, path, body):
+    for other in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"} - set(allowed(path).split(", ")):
         response = site.send(other, path)
-        assert (response.status_code, response.headers["Allow"]) == (405, method)
+        assert (response.status_code, response.headers["Allow"]) == (405, allowed(path))
         if other != "HEAD":
             assert_error(response, "method_not_allowed")
 
 
 @pytest.mark.parametrize(
-    "path", ["/unknown", "/sessions/", "/reader/open/", "/speech/unknown", "/../../docs", "/../../openapi.json"]
+    "path", ["/unknown", "/sessions/", "/books/", "/books/b1/pages", "/reader/open/", "/speech/unknown", "/../../docs", "/../../openapi.json"]
 )
 def test_anything_else_does_not_exist(site, path):
     site.start()
@@ -141,6 +161,10 @@ class TestBody:
         ("path", "key", "values"),
         [
             ("/sessions/current/consent", "speech", ["true", 1, None]),
+            ("/sessions/current/chapter-consent", "chapter_processing", ["true", 1, None]),
+            ("/books", "title", ["", " \t", None, 5, "a" * 81, "a\nb", "a\tb", "a\u2028b", "a\x85b"]),
+            ("/books", "text", ["", " \n\t\u00a0\u2003", None, 5, "a" * 600_001, "🌱" * 600_001, "a\0b", "a\x0bb", "a\x7f"]),
+            ("/books", "client_request_id", [None, 1, "r2", "R1", " r1"]),
             ("/bookmarks/seed", "page", ["2", 2.0, 2.5, True, None]),
             ("/challenges", "page", ["2", 2.5, True, None]),
             ("/challenges", "review_of", [1, False, ["q1"]]),
@@ -152,7 +176,7 @@ class TestBody:
     )
     def test_values_are_never_converted(self, site, path, key, values):
         site.start_question()
-        method, _, body = next(route for route in ROUTES if route[1] == path)
+        method, _, body = next(route for route in WITH_BODY if route[1] == path)
         before = [call for call in site.services.calls if call[0] != "resolve"]
         for value in values:
             assert_error(site.send(method, path, {**body, key: value}, "r1"), "invalid_input")
@@ -166,7 +190,10 @@ class TestBody:
         assert site.browser.post("/api/v1/attempts", content=content, headers=headers).status_code == 200
         assert site.services.calls[-1][3] == answer
 
-    def test_a_huge_body_is_refused_without_reading_it_all(self, site):
+    @pytest.mark.parametrize(
+        ("path", "code", "limit"), [("/attempts", "invalid_input", 64 * 1024), ("/books", "body_too_large", 4 * 1024 * 1024)]
+    )
+    def test_a_huge_body_is_refused_without_reading_it_all(self, site, path, code, limit):
         site.start_question()
         sent = 0
 
@@ -177,7 +204,13 @@ class TestBody:
                 yield b" " * 10_000
 
         headers = {"Content-Type": "application/json", "X-Activity-ID": "r1"}
-        assert_error(site.browser.post("/api/v1/attempts", content=chunks(), headers=headers), "invalid_input")
+        assert_error(site.browser.post(f"/api/v1{path}", content=chunks(), headers=headers), code)
+
+        # A body of exactly the limit is fine, and one more space is not.
+        body = json.dumps(next(route[2] for route in WITH_BODY if route[1] == path)).encode()
+        full = body + b" " * (limit - len(body))
+        assert site.browser.post(f"/api/v1{path}", content=full, headers=headers).status_code < 300
+        assert_error(site.browser.post(f"/api/v1{path}", content=full + b" ", headers=headers), code)
 
 
 class TestActivityId:
@@ -204,6 +237,15 @@ class TestActivityId:
         site.start()
         assert site.send("GET", "/books/seed/pages/2", activity_id=activity_id).status_code == 200
         assert ("resolve", "token-1", activity_id) in site.services.calls
+
+    @pytest.mark.parametrize(
+        ("method", "path", "body"),
+        [r for r in WRITES if r[1] in ("/books", "/books/b1", "/challenges/q1/replace", "/sessions/current/chapter-consent")],
+    )
+    def test_the_chapter_actions_need_one(self, site, method, path, body):
+        site.start()
+        assert_error(site.send(method, path, body), "invalid_input")
+        assert site.services.calls[-1][0] == "resolve"
 
     @pytest.mark.parametrize("activity_id", [None, "different-id"])
     def test_an_answer_needs_the_matching_one(self, site, activity_id):

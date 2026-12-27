@@ -15,7 +15,7 @@ def path(tmp_path):
     with transaction(file, write=True) as db:
         db.execute("INSERT INTO books VALUES ('book','Example','en',1)")
         db.execute("INSERT INTO pages VALUES ('book',1,'Example text')")
-        db.execute("INSERT INTO questions VALUES ('q','book',1,'Question?','en')")
+        db.execute("INSERT INTO questions VALUES ('q','book',1,'Question?','en',1)")
         db.execute("INSERT INTO required_ideas VALUES ('q','idea','criterion',0,7,'Example')")
         for owner in ("a", "b"):
             db.execute("INSERT INTO sessions VALUES (?, ?, 10, 100, NULL, NULL)", (owner, owner.encode()))

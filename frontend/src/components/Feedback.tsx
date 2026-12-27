@@ -27,7 +27,7 @@ type FeedbackProps = {
   onTryAgain: () => void
   onShowInBook: () => void
   /** Left out where the feedback can't be read aloud. */
-  listening?: Listening
+  listening?: Listening | undefined
   /** What the app is waiting for, or what went wrong. */
   status?: ReactNode
 }

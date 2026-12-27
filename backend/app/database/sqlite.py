@@ -10,7 +10,8 @@ from pathlib import Path
 
 _APP_ID = 0x534D5254  # SMRT
 _DIRECTORY = Path(__file__).resolve().parents[2] / "migrations"
-_MIGRATIONS = (_DIRECTORY / "001_initial.sql", _DIRECTORY / "002_usage.sql", _DIRECTORY / "003_voice_requests.sql")
+_MIGRATIONS = (_DIRECTORY / "001_initial.sql", _DIRECTORY / "002_usage.sql", _DIRECTORY / "003_voice_requests.sql",
+               _DIRECTORY / "004_chapters.sql")
 
 
 class SchemaError(RuntimeError):
@@ -23,8 +24,10 @@ def _open(path: Path, *, create: bool, write: bool) -> Iterator[sqlite3.Connecti
     uri = f"{path.resolve().as_uri()}?mode={mode}"
     with closing(sqlite3.connect(uri, uri=True, autocommit=True, timeout=1.0)) as db:
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        if db.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+        # SQLite's table rebuild procedure needs FK enforcement off before BEGIN.
+        # Only the migration connection may rebuild. Check every FK before commit.
+        db.execute("PRAGMA foreign_keys = OFF" if create else "PRAGMA foreign_keys = ON")
+        if db.execute("PRAGMA foreign_keys").fetchone()[0] != int(not create):
             raise SchemaError("Foreign key enforcement required")
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         try:

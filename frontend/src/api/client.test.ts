@@ -230,6 +230,15 @@ describe('when the server does not answer properly', () => {
     expect(await failure(api.openReader())).toMatchObject({ code, retryable, retryAfter: null })
   })
 
+  test('a proxy error page for a recording says to type instead', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<h1>Bad gateway</h1>', { status: 502 }))
+    expect(await failure(api.transcribe(new Blob(['sound']), 'act-7'))).toMatchObject({
+      code: 'unavailable',
+      retryable: true,
+      message: 'Voice isn’t available right now. Type your answer instead.',
+    })
+  })
+
   test('a web page instead of sound', async () => {
     fetchMock.mockResolvedValueOnce(new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } }))
     expect(await failure(api.synthesize('a1', 'act-6'))).toMatchObject({ code: 'bad_response', retryable: false })

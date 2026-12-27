@@ -12,6 +12,9 @@ const OPEN = 'You left a question open'
 
 type Flow = ReturnType<typeof openFlow>
 
+/** What another tab does, without this one knowing. */
+const post = (path: string, body: object) => fetch(`/api/v1${path}`, { method: 'POST', body: JSON.stringify(body) })
+
 /** What was asked for with each new or continued question. */
 const askedFor = ({ server }: Flow) => server.sentTo(QUESTIONS).map(({ body }) => (body as { review_of: string | null }).review_of)
 
@@ -73,7 +76,7 @@ describe('a question left open', () => {
 
   test('can wait while the student reads page 1, with its own page still hidden', async () => {
     const flow = await leaveQuestionOpen()
-    await flow.press('Read from page 1')
+    await flow.press('Read')
     expect(await heading(TITLE)).toHaveFocus()
     expect(button('Show page 2')).toHaveAccessibleDescription(/10 minutes instead of 24 hours/)
     expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument()
@@ -92,8 +95,8 @@ describe('a question left open', () => {
 
 describe('opening the hidden page', () => {
   test.each([
-    ['from the card', true, ['Show page 2, your saved place']],
-    ['by turning the page', false, ['Read from page 1', 'Show page 2']],
+    ['from the card', true, ['Show page 2']],
+    ['by turning the page', false, ['Read', 'Show page 2']],
   ])('%s is saved first, and then counts as help', async (_name, save, presses) => {
     const flow = await leaveQuestionOpen({ save })
     const loads = flow.server.sentTo(LOAD_PAGE_TWO).length
@@ -118,13 +121,13 @@ describe('opening the hidden page', () => {
     const flow = await leaveQuestionOpen({ save: true })
     const loads = flow.server.sentTo(LOAD_PAGE_TWO).length
     flow.server.refuseOnce(MARKER, 'unavailable')
-    await flow.press('Show page 2, your saved place')
+    await flow.press('Show page 2')
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(flow.server.sentTo(LOAD_PAGE_TWO)).toHaveLength(loads)
     expect(flow.container.innerHTML).not.toMatch(PAGE_TWO)
 
-    await flow.press('Show page 2, your saved place')
+    await flow.press('Show page 2')
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
     const [first, second] = flow.server.sentTo(MARKER)
     expect(second?.id).toBe(first?.id)
@@ -133,7 +136,7 @@ describe('opening the hidden page', () => {
   test('is free when the question was finished somewhere else', async () => {
     const flow = await leaveQuestionOpen({ save: true })
     flow.server.refuseOnce(MARKER, 'challenge_closed')
-    await flow.press('Show page 2, your saved place')
+    await flow.press('Show page 2')
 
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -184,7 +187,7 @@ describe('a review', () => {
 
     const back = flow.reload()
     await screen.findByText(DUE)
-    await back.press('Read from page 1')
+    await back.press('Read')
     await back.press('Next page')
     await screen.findByText(PAGE_TWO)
     expect(back.server.sentTo(MARKER)).toHaveLength(0)
@@ -210,13 +213,14 @@ describe('a review', () => {
 
   test('already answered in another tab is explained, and the question can still be continued', async () => {
     const flow = await returnForReview()
-    flow.server.refuseOnce(QUESTIONS, 'review_not_due')
+    await post('/challenges', { book_id: 'seed', page: 2, review_of: 'q1' })
+    await post('/attempts', { challenge_id: 'q2', client_request_id: 'other-tab', answer: 'Cold' })
     await flow.press('Start the review')
     expect(await screen.findByRole('alert')).toHaveTextContent('This review isn’t due yet.')
 
     await flow.press('Continue the question')
     await heading(QUESTION)
-    expect(askedFor(flow)).toEqual([null, 'q1', null])
+    expect(askedFor(flow)).toEqual([null, 'q1', 'q1', null])
   })
 
   test('keeps the same question and its help after an unclear answer', async () => {
@@ -231,6 +235,18 @@ describe('a review', () => {
       due_reviews: [{ challenge_id: 'q2', book_id: 'seed', page: 2, due_at: '2026-12-25T10:12:00+05:30' }],
       next_review_at: '2026-12-25T10:12:00+05:30',
       open_challenge: { ...question, book_id: 'seed', page: 2 },
+    })
+    server.replyOnce('GET /books', 200, {
+      books: [
+        {
+          book: { book_id: 'seed', title: TITLE, language: 'en', total_pages: 2 },
+          kind: 'sample',
+          bookmark: null,
+          open_challenges: [{ ...question, book_id: 'seed', page: 2 }],
+        },
+      ],
+      chapter_processing: null,
+      replaceable_ids: [],
     })
     const back = flow.reload()
     await screen.findByText(DUE)

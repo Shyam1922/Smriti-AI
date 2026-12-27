@@ -1,6 +1,6 @@
 import type { AssessedIdea } from '../lib/evidence'
 
-/* The records in contracts/data-contract.md, v0.3. Names match the server.
+/* The records in contracts/data-contract.md, v0.3 and v0.4. Names match the server.
    Times are text such as 2026-12-25T10:10:00+05:30. */
 
 export type Consent = { text_assessment: boolean; speech: boolean }
@@ -39,11 +39,32 @@ export type ChallengeInput = {
 
 export type Challenge = { challenge_id: string; question: string; language: string; source_viewed: boolean }
 
+export type OpenChallenge = Challenge & { book_id: string; page: number }
+
 export type Opening = ReviewSummary & {
   book: Book
   bookmark: Bookmark | null
-  open_challenge: (Challenge & { book_id: string; page: number }) | null
+  open_challenge: OpenChallenge | null
 }
+
+export type LibraryEntry = {
+  book: Book
+  /** Private is a book that this student added. */
+  kind: 'sample' | 'private'
+  bookmark: Bookmark | null
+  open_challenges: OpenChallenge[]
+}
+
+export type Library = {
+  /** The book used last comes first. */
+  books: LibraryEntry[]
+  /** Whether pages of their own books may go to Sarvam. Null until the student has answered. */
+  chapter_processing: boolean | null
+  /** Open questions that can still be swapped for another one. */
+  replaceable_ids: string[]
+}
+
+export type BookInput = { client_request_id: string; title: string; text: string }
 
 export type Transcript = { text: string; language: string }
 

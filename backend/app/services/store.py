@@ -47,11 +47,21 @@ class Visit:
     may_assess: bool
     may_speak: bool
     renewed: bool = False
+    chapter_action: bool = False
+    new_binding: bool = False
+
+    def check_id(self):
+        if not self.chapter_action and self.activity_id and self.db.execute(
+            "SELECT 1 FROM chapter_actions WHERE session_id=? AND activity_id=?",
+            (self.session_id, self.activity_id),
+        ).fetchone():
+            raise ServiceError("request_conflict")
 
     def renew(self) -> None:
         """Call after a successful action. The same action never counts twice."""
         if self.activity_id is None:
             return
+        self.check_id()
         added = self.db.execute(
             "INSERT INTO activity_ids (session_id, activity_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
             (self.session_id, self.activity_id),

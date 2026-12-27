@@ -1,4 +1,4 @@
-"""What the routes need from the services, as signed in contracts/service-contract.md, v0.3.
+"""What the routes need from the services, as signed in the v0.3 and v0.4 service contracts.
 
 The real ones are in backend/app/services. Tests use stand-ins with the same methods.
 """
@@ -34,6 +34,11 @@ class ChallengeGrant(Protocol):
     challenge: BaseModel
 
 
+class BookGrant(Protocol):
+    created: bool
+    book: BaseModel
+
+
 @dataclass(frozen=True)
 class AudioInput:
     """A recording as it arrived. Its declared media type may be wrong."""
@@ -51,7 +56,14 @@ class SessionService(Protocol):
     async def start(self, cookie: str | None) -> SessionGrant: ...
     async def resolve(self, cookie: str | None, activity_id: str | None) -> Context: ...
     async def set_consent(self, ctx: Context, text_assessment: bool, speech: bool) -> BaseModel: ...
+    async def set_chapter_consent(self, ctx: Context, chapter_processing: bool) -> BaseModel: ...
     async def delete_session(self, cookie: str | None) -> None: ...
+
+
+class BookService(Protocol):
+    async def list_books(self, ctx: Context) -> BaseModel: ...
+    async def add_book(self, ctx: Context, client_request_id: str, title: str, text: str) -> BookGrant: ...
+    async def delete_book(self, ctx: Context, book_id: str) -> None: ...
 
 
 class ReadingService(Protocol):
@@ -65,6 +77,7 @@ class ChallengeService(Protocol):
         self, ctx: Context, book_id: str, page: int, review_of: str | None
     ) -> ChallengeGrant: ...
     async def mark_source_viewed(self, ctx: Context, challenge_id: str) -> BaseModel: ...
+    async def replace_challenge(self, ctx: Context, challenge_id: str) -> ChallengeGrant: ...
 
 
 class AssessmentService(Protocol):
@@ -90,6 +103,7 @@ class ReviewService(Protocol):
 
 class Services(Protocol):
     sessions: SessionService
+    books: BookService
     reading: ReadingService
     challenges: ChallengeService
     assessment: AssessmentService

@@ -4,12 +4,12 @@ import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { Reader } from './Reader'
 
-type Options = { start?: number; total?: number; recall?: boolean; saved?: number | null; pageArrives?: boolean; hidden?: number }
+type Options = { start?: number; total?: number; recall?: boolean; saved?: number | null; pageArrives?: boolean; hidden?: number | number[] }
 
 function show({ start = 1, total = 3, recall = false, saved = null, pageArrives = true, hidden }: Options = {}) {
   const onTurnPage = vi.fn<(page: number) => void>()
   const onAnswer = vi.fn<() => void>()
-  const onContinue = vi.fn<() => void>()
+  const onContinue = vi.fn<(page: number) => void>()
   function Parent() {
     const [number, setNumber] = useState(start)
     const [savedPage, setSavedPage] = useState(saved)
@@ -31,7 +31,7 @@ function show({ start = 1, total = 3, recall = false, saved = null, pageArrives 
         }}
         onSavePlace={() => setSavedPage(number)}
         onAnswer={onAnswer}
-        hiddenPage={hidden}
+        hiddenPages={hidden === undefined ? [] : [hidden].flat()}
         onContinue={onContinue}
       />
     )
@@ -119,7 +119,7 @@ test.each<[string, number, string[]]>([
   expect(press(`Show page ${hidden}`)).toHaveAccessibleDescription(/is hidden while its question is open/)
 
   await user.click(press('Continue the question'))
-  expect(onContinue).toHaveBeenCalledOnce()
+  expect(onContinue.mock.calls).toEqual([[hidden]])
   await user.click(press(`Show page ${hidden}`))
   expect(onTurnPage).toHaveBeenLastCalledWith(hidden)
 })
@@ -128,4 +128,53 @@ test('a hidden page further away changes nothing here', () => {
   show({ start: 1, hidden: 3 })
   expect(press('Next page')).not.toHaveAccessibleDescription()
   expect(screen.queryByRole('button', { name: 'Continue the question' })).not.toBeInTheDocument()
+})
+
+test('two hidden pages, one on each side, can be told apart', async () => {
+  const { user, onContinue } = show({ start: 2, hidden: [1, 3] })
+  await user.click(press('Continue the question on page 3'))
+  expect(onContinue.mock.calls).toEqual([[3]])
+  expect(press('Show page 1')).toHaveAccessibleDescription(/^Page 1 is hidden/)
+  expect(press('Show page 3')).toHaveAccessibleDescription(/^Page 3 is hidden/)
+  expect(press('Continue the question on page 1')).toBeInTheDocument()
+})
+
+const goTo = async (user: ReturnType<typeof userEvent.setup>, page: string) => {
+  const box = screen.getByRole('textbox', { name: 'Go to page' })
+  await user.clear(box)
+  await user.type(box, `${page}{Enter}`)
+  return box
+}
+
+test('any page of a longer book can be opened by its number', async () => {
+  const { user, onTurnPage } = show({ total: 40 })
+  const box = await goTo(user, '27')
+  expect(onTurnPage.mock.calls).toEqual([[27]])
+  expect(screen.getByText('Page 27 of 40')).toHaveFocus()
+  expect(box).toHaveValue('')
+})
+
+test('a short book has no box for a page number', () => {
+  show({ total: 3 })
+  expect(screen.queryByRole('textbox', { name: 'Go to page' })).not.toBeInTheDocument()
+})
+
+test.each(['', '0', '41', '-1', '2.5', 'two', '9999999'])('"%s" is not a page of the book', async (typed) => {
+  const { user, onTurnPage } = show({ total: 40 })
+  const box = typed ? await goTo(user, typed) : (await user.click(press('Go')), screen.getByRole('textbox', { name: 'Go to page' }))
+  expect(box).toHaveFocus()
+  expect(box).toBeInvalid()
+  expect(box).toHaveAccessibleDescription('Choose a page from 1 to 40.')
+  expect(onTurnPage).not.toHaveBeenCalled()
+})
+
+test('a page with an open question asks first, because opening it counts as help', async () => {
+  const { user, onTurnPage, onContinue } = show({ total: 40, hidden: 27 })
+  await goTo(user, '27')
+  expect(onTurnPage).not.toHaveBeenCalled()
+  expect(press('Open page 27')).toHaveAccessibleDescription(/hidden while its question is open/)
+  await user.click(press('Continue its question'))
+  expect(onContinue.mock.calls).toEqual([[27]])
+  await user.click(press('Open page 27'))
+  expect(onTurnPage.mock.calls).toEqual([[27]])
 })

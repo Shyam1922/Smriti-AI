@@ -19,6 +19,7 @@ from .api.services import OpenServices
 from .core.errors import ServiceError
 from .database.sample_book import add_sample_book
 from .database.sqlite import migrate
+from .documents.split import split_pages
 from .services.assessment import ask_sarvam, checking_is_off
 from .services.bundle import Services
 
@@ -64,9 +65,13 @@ def _service_error(_: Request, error: ServiceError) -> Response:
     return error_response(error.code, error.retry_after)
 
 
-def _http_error(_: Request, error: HTTPException) -> Response:
-    codes = {404: "not_found", 405: "method_not_allowed"}
-    return error_response(codes.get(error.status_code, "internal_error"), headers=error.headers)
+def _http_error(request: Request, error: HTTPException) -> Response:
+    if error.status_code == 405:
+        # The error names the methods of only one route, but /books has two.
+        here = [route for route in router.routes if route.path_regex.match(request.scope["path"])]
+        methods = sorted(method for route in here for method in route.methods)
+        return error_response("method_not_allowed", headers={"Allow": ", ".join(methods)} if here else error.headers)
+    return error_response("not_found" if error.status_code == 404 else "internal_error", headers=error.headers)
 
 
 def create_app(
@@ -121,7 +126,7 @@ def start() -> FastAPI:
     add_sample_book(path)
     # Each check costs Sarvam credits, so having a key is not enough to switch them on.
     check = ask_sarvam if os.environ.get("SMRITI_LIVE_CHECKS") == "1" else checking_is_off
-    services = Services(path, check)
+    services = Services(path, check, split_pages=split_pages)
     origin = os.environ.get("SMRITI_ORIGIN", "http://localhost:5173")
     pages = os.environ.get("SMRITI_PAGES")
     return create_app(services.open, [origin], clean_up_regularly(services), Path(pages) if pages else None)

@@ -1,13 +1,17 @@
-"""The routes from contracts/api-contract.md, v0.3. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
 from .requests import (
     COOKIE,
+    MAX_CHAPTER_BYTES,
     AttemptInput,
     BookmarkInput,
     ChallengeInput,
+    ChapterConsentInput,
+    ChapterInput,
     ConsentInput,
+    IdentifiedCall,
     NoInput,
     SourceViewInput,
     StudentCall,
@@ -50,6 +54,32 @@ async def set_consent(call: StudentCall) -> Response:
     return call.reply(await call.services.sessions.set_consent(call.ctx, body.text_assessment, body.speech))
 
 
+@router.put("/sessions/current/chapter-consent")
+async def set_chapter_consent(call: IdentifiedCall) -> Response:
+    body = await read_json(call.request, ChapterConsentInput)
+    return call.reply(await call.services.sessions.set_chapter_consent(call.ctx, body.chapter_processing))
+
+
+@router.get("/books")
+async def list_books(call: StudentCall) -> Response:
+    return call.reply(await call.services.books.list_books(call.ctx))
+
+
+@router.post("/books")
+async def add_book(call: IdentifiedCall) -> Response:
+    body = await read_json(call.request, ChapterInput, MAX_CHAPTER_BYTES, "body_too_large")
+    if body.client_request_id != call.activity_id:
+        raise ServiceError("invalid_input")
+    grant = await call.services.books.add_book(call.ctx, **body.model_dump())
+    return call.reply(grant.book, 201 if grant.created else 200)
+
+
+@router.delete("/books/{book_id}")
+async def delete_book(call: IdentifiedCall, book_id: str) -> Response:
+    await call.services.books.delete_book(call.ctx, book_id)
+    return call.reply_empty()
+
+
 @router.get("/reader/open")
 async def open_reader(call: StudentCall) -> Response:
     return call.reply(await call.services.reading.open_reader(call.ctx))
@@ -70,6 +100,13 @@ async def save_bookmark(call: StudentCall, book_id: str) -> Response:
 async def create_challenge(call: StudentCall) -> Response:
     body = await read_json(call.request, ChallengeInput)
     grant = await call.services.challenges.create_challenge(call.ctx, body.book_id, body.page, body.review_of)
+    return call.reply(grant.challenge, 201 if grant.created else 200)
+
+
+@router.post("/challenges/{challenge_id}/replace")
+async def replace_challenge(call: IdentifiedCall, challenge_id: str) -> Response:
+    await read_json(call.request, NoInput)
+    grant = await call.services.challenges.replace_challenge(call.ctx, challenge_id)
     return call.reply(grant.challenge, 201 if grant.created else 200)
 
 

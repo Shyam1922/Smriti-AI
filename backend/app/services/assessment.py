@@ -11,12 +11,15 @@ from pydantic import SecretStr
 
 from ..core.errors import ServiceError
 from ..core.settings import ConfigurationError, load_sarvam_api_key
-from ..database.sample_book import matches_checker
+from ..database.sample_book import BOOK_ID, matches_checker
 from ..integrations.sarvam.assessment import AssessmentError, assess_seed_answer
-from ..schemas.assessment import Assessment, SeedAnswer
+from ..intelligence.assessment import assess_chapter, practice_check
+from ..schemas.assessment import Assessment, ChapterAnswer, ChapterReply, SeedAnswer
 from ..schemas.records import Feedback, IdeaFeedback
 from .challenges import being_checked, find_challenge, required_ideas, update_challenge
+from .chapter_state import check_busy, require_chapter, require_live
 from .evidence import verify
+from .prepared import snapshot
 from .reading import find_page
 from .sessions import FEEDBACK_LANGUAGES
 from .store import Context, Store, Visit, from_micros
@@ -32,7 +35,7 @@ _SOON = timedelta(minutes=10) // timedelta(microseconds=1)
 _TOMORROW = timedelta(hours=24) // timedelta(microseconds=1)
 
 
-async def ask_sarvam(answer: SeedAnswer, seconds: float, *, key: SecretStr | None = None) -> Assessment:
+async def ask_sarvam(answer: SeedAnswer, seconds: float, *, key: SecretStr | None = None) -> Assessment | ChapterReply:
     """Makes one paid request. It never tries again by itself."""
     return await assess_seed_answer(
         answer,
@@ -62,11 +65,14 @@ def _next_review(visit: Visit, question_id: str, result: str, assisted: bool) ->
 
 
 class AssessmentService:
-    def __init__(self, store: Store, check: Checker, *, offline_demo: bool = False):
+    def __init__(self, store: Store, check: Checker, *, offline_demo: bool = False, private_check=None):
         if type(offline_demo) is not bool:
             raise TypeError("offline_demo must be a boolean")
         if offline_demo and (check is ask_sarvam or check is checking_is_off):
             raise ValueError("The offline demo requires a local checker")
+        if offline_demo and private_check is ask_sarvam:
+            raise ValueError("The offline demo requires a local checker")
+        self._private = private_check or (practice_check if offline_demo else check)
         self._store = store
         self._check = check
         self._offline_demo = offline_demo
@@ -84,26 +90,49 @@ class AssessmentService:
             raise ServiceError("invalid_input")
         sent = (challenge_id, answer, source_viewed, feedback_language)
         claim = secrets.token_urlsafe(16)
-        saved = await self._store.visit(ctx, lambda visit: self._claim(visit, client_request_id, sent, claim))
+
+        def prepare(v):
+            saved = self._claim(v, client_request_id, sent, claim)
+            row = find_challenge(v, challenge_id)
+            if saved is not None or row["book_id"] == BOOK_ID:
+                return saved, None, None
+            revision = require_chapter(v, "text")
+            return None, snapshot(v, row["question_id"], answer), revision
+
+        saved, private, revision = await self._store.visit(ctx, prepare)
         if saved is not None:
             return Feedback.model_validate_json(saved)
+        checker = self._private if private else self._check
+
+        def validate(v):
+            question = find_challenge(v, challenge_id)
+            if private:
+                if require_chapter(v, "text") != revision:
+                    raise ServiceError("consent_required")
+                if not self._offline_demo:
+                    require_live()
+                if snapshot(v, question["question_id"], answer) != private:
+                    raise ServiceError("unavailable")
+                if ctx.deadline <= time.monotonic():
+                    raise ServiceError("assessment_timeout")
+            elif not matches_checker(v.db, question["question_id"]):
+                raise ServiceError("unavailable")
+
         try:
             # Look again just before the answer leaves the app.
             def authorize(visit: Visit) -> SecretStr | None:
                 _require_permission(visit)
-                question = find_challenge(visit, challenge_id)
-                if not matches_checker(visit.db, question["question_id"]):
-                    raise ServiceError("unavailable")
+                validate(visit)
                 if ctx.deadline <= time.monotonic() or not visit.db.execute(
                     "SELECT 1 FROM submissions WHERE session_id=? AND request_id=?"
                     " AND claim_token=? AND claim_until>?",
                     (visit.session_id, client_request_id, claim, visit.now),
                 ).fetchone():
                     raise ServiceError("assessment_timeout")
-                if self._check is checking_is_off:
+                if checker is checking_is_off:
                     raise ServiceError("unavailable")
                 try:
-                    key = load_sarvam_api_key() if self._check is ask_sarvam else None
+                    key = load_sarvam_api_key() if checker is ask_sarvam else None
                 except ConfigurationError:
                     raise ServiceError("unavailable") from None
                 if not self._offline_demo:
@@ -111,8 +140,13 @@ class AssessmentService:
                 return key
 
             key = await self._store.visit(ctx, authorize)
-            judged = await self._ask(SeedAnswer(answer=answer), ctx.deadline - time.monotonic(), key)
-            return await self._store.visit(ctx, lambda visit: self._save(visit, client_request_id, claim, judged))
+            judged = await self._ask(private or SeedAnswer(answer=answer), ctx.deadline - time.monotonic(), key)
+
+            def commit(v):
+                validate(v)
+                return self._save(v, client_request_id, claim, judged)
+
+            return await self._store.visit(ctx, commit)
         except Exception:
             # If this fails too, the claim simply runs out.
             with suppress(ServiceError):
@@ -121,6 +155,13 @@ class AssessmentService:
 
     async def _ask(self, answer: SeedAnswer, seconds: float, key: SecretStr | None) -> Assessment:
         try:
+            if isinstance(answer, ChapterAnswer):
+                reply = (await ask_sarvam(answer, seconds, key=key) if key is not None
+                         else await self._private(answer, seconds))
+                try:
+                    return assess_chapter(answer, ChapterReply.model_validate(reply))
+                except ValueError:
+                    raise ServiceError("unavailable") from None
             if key is not None:
                 return await ask_sarvam(answer, seconds, key=key)
             return await self._check(answer, seconds)
@@ -135,6 +176,7 @@ class AssessmentService:
         challenge_id, _, _, language = sent
         challenge = find_challenge(visit, challenge_id)
         question_id = challenge["question_id"]
+        visit.check_id()
         earlier = visit.db.execute(
             "SELECT challenge_id, answer, source_viewed, feedback_language, state FROM submissions"
             " WHERE session_id = ? AND request_id = ?",
@@ -153,6 +195,7 @@ class AssessmentService:
             raise ServiceError("invalid_input")
         if challenge["closed"]:
             raise ServiceError("challenge_closed")
+        check_busy(visit, challenge["book_id"], challenge["page"])
         if being_checked(visit, question_id):
             raise ServiceError("in_progress")
         until = visit.now + _CLAIM
@@ -191,8 +234,8 @@ class AssessmentService:
             raise ServiceError("assessment_timeout")  # this check took too long and lost its place
         challenge = find_challenge(visit, submission["challenge_id"])
         question_id = challenge["question_id"]
-        page = find_page(visit.db, challenge["book_id"], challenge["page"])
-        if not matches_checker(visit.db, question_id):
+        page = find_page(visit, challenge["book_id"], challenge["page"])
+        if challenge["book_id"] == BOOK_ID and not matches_checker(visit.db, question_id):
             raise ServiceError("unavailable")
         required = required_ideas(visit.db, question_id)
         judgments = {idea.idea_id: idea for idea in judged.ideas}

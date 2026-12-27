@@ -48,6 +48,20 @@ async function getFeedback() {
 }
 
 describe('answering by voice', () => {
+  test('when voice is off, it says to type, and a typed answer still works', async () => {
+    const flow = await readyToSpeak()
+    flow.server.refuseOnce(HEAR, 'unavailable')
+    await flow.press(VOICE)
+    await flow.press('Stop')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Voice isn’t available right now. Type your answer instead.',
+    )
+    expect(flow.microphone.isOn()).toBe(false)
+    await flow.write('Cold')
+    await flow.checkAndAllow()
+    await heading(ONE_OF_TWO)
+  })
+
   test('asks first, then puts the words in the box for the student to check', async () => {
     const microphone = connectMicrophone()
     const flow = openFlow()
@@ -298,12 +312,22 @@ describe('listening to the feedback', () => {
     expect(second?.id === first?.id).toBe(sameId)
   })
 
+  test('the voice choice says that checking needs the other one', async () => {
+    const { press } = await getFeedback()
+    await press(LISTEN)
+    expect(await screen.findByRole('checkbox', { name: 'Let me use my voice' })).toHaveAccessibleDescription(
+      /To have it checked, also tick “Check my written answers”\.$/,
+    )
+  })
+
   test('a problem is explained, the written feedback stays, and the next press works', async () => {
     const { press, server, ...flow } = await getFeedback()
     server.refuseOnce(SPEAK, 'unavailable')
     await press(LISTEN)
     await allowVoice({ press, server, ...flow })
-    expect(await screen.findByRole('alert')).toHaveTextContent('This isn’t available right now')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Voice isn’t available right now. You can still read your feedback here.',
+    )
     expect(screen.getByText('You explained how storage slows ageing.')).toBeInTheDocument()
     await press(LISTEN)
     expect(await player()).toHaveFocus()

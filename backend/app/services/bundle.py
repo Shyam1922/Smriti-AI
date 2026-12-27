@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..integrations.sarvam.speech import SarvamSpeech
 from .assessment import AssessmentService, Checker
+from .books import BookService, Splitter
 from .challenges import ChallengeService
 from .reading import ReadingService
 from .reviews import ReviewService
@@ -20,14 +21,16 @@ class Services:
 
     def __init__(
         self, path: Path, check: Checker, now: Callable[[], datetime] = lambda: datetime.now(UTC),
-        *, offline_demo: bool = False,
+        *, offline_demo: bool = False, split_pages: Splitter | None = None,
+        generate=None, private_check=None,
     ):
         """Use offline_demo only with a trusted local checker and a disposable database."""
         store = Store(path, now)
+        self.books = BookService(store, split_pages)
         self.sessions = SessionService(store)
         self.reading = ReadingService(store)
-        self.challenges = ChallengeService(store)
-        self.assessment = AssessmentService(store, check, offline_demo=offline_demo)
+        self.challenges = ChallengeService(store, generate=generate, offline_demo=offline_demo)
+        self.assessment = AssessmentService(store, check, offline_demo=offline_demo, private_check=private_check)
         self.reviews = ReviewService(store)
         live = not offline_demo and os.environ.get("SMRITI_LIVE_SPEECH") == "1"
         voice = SarvamSpeech() if live else None

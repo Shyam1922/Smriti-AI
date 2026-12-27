@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import scenarios from '../../contracts/fixtures/v0.4/scenarios.json'
 import { createSampleApi } from '../sample-api'
 
 /* The stand-in must show students and testers exactly what the contract approved. */
@@ -55,7 +56,7 @@ test('an open question comes back as in the approved example', () => {
 test('a review comes due and starts a new question, as in the approved examples', () => {
   const { play, answer } = connect()
   for (const name of [...untilAnswered, 'assisted-retry']) play(name)
-  expect(answer('POST', '/challenges', { page: 2, review_of: 'q1' })).toMatchObject({
+  expect(answer('POST', '/challenges', { book_id: 'seed', page: 2, review_of: 'q1' })).toMatchObject({
     status: 409,
     body: { error: { code: 'review_not_due' } },
   })
@@ -75,9 +76,28 @@ test('it refuses with approved errors', () => {
 
   answer('POST', '/sessions')
   expect(answer('GET', '/books/seed/pages/99')).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
-  answer('POST', '/challenges', { page: 2 })
+  answer('POST', '/challenges', { book_id: 'seed', page: 2 })
   expect(answer('POST', '/attempts', { challenge_id: 'q1' })).toMatchObject({
     status: 403,
     body: { error: { code: 'consent_required' } },
   })
+})
+
+test('a chapter follows the approved steps, apart from the words of its question and feedback', () => {
+  const answer = createSampleApi(() => Date.parse('2026-12-27T11:30:00+05:30'))
+  answer('POST', '/sessions')
+  answer('PUT', '/sessions/current/consent', { text_assessment: true, speech: false })
+
+  const ownWords = new Set(['question', 'message', 'hint', 'idea_id', 'attempt_id', 'language'])
+  const withoutWords = (value: unknown): unknown =>
+    JSON.parse(JSON.stringify(value ?? null), (key, item) => {
+      if (ownWords.has(key)) return undefined
+      return key.endsWith('_at') && item ? Date.parse(item) : item
+    })
+  for (const step of scenarios.steps) {
+    const path = step.path.replace('/api/v1', '')
+    const { status, body } = answer(step.method, path, step.request ?? {}, step.request_headers?.['X-Activity-ID'] ?? null)
+    expect([step.name, status]).toEqual([step.name, step.status])
+    expect(withoutWords(body), step.name).toEqual(withoutWords(step.response))
+  }
 })

@@ -1,5 +1,6 @@
 """Checks each request before a service sees it: origin, cookie, activity ID and JSON body."""
 import re
+import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -14,6 +15,8 @@ from .services import AudioOutput, Context, Services
 COOKIE = "smriti_session"
 # Far more than 2,000 characters need, even when each one is written as an escape.
 MAX_BODY_BYTES = 64 * 1024
+# A whole book. Even with 4 bytes for each character, 600,000 of them fit.
+MAX_CHAPTER_BYTES = 4 * 1024 * 1024
 _ACTIVITY_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _INTEGER = re.compile(r"-?[0-9]+")
 
@@ -31,6 +34,37 @@ class NoInput(Input):
 class ConsentInput(Input):
     text_assessment: bool
     speech: bool
+
+
+class ChapterConsentInput(Input):
+    chapter_processing: bool
+
+
+class ChapterInput(Input):
+    """Lengths count characters, before any trimming, and nothing in the text is changed."""
+
+    client_request_id: str
+    title: str = Field(max_length=80)
+    text: str = Field(max_length=600_000)
+
+    @field_validator("title")
+    @classmethod
+    def one_line(cls, title: str) -> str:
+        return _plain(title, refused="\u2028\u2029")
+
+    @field_validator("text")
+    @classmethod
+    def plain_text(cls, text: str) -> str:
+        return _plain(text, allowed="\t\n\r")
+
+
+def _plain(text: str, allowed: str = "", refused: str = "") -> str:
+    """Refuses a blank text and invisible control characters."""
+    if not text.strip():
+        raise ValueError("blank text")
+    if any(c in refused or (unicodedata.category(c) == "Cc" and c not in allowed) for c in text):
+        raise ValueError("control character")
+    return text
 
 
 class BookmarkInput(Input):
@@ -84,15 +118,17 @@ def page_number(text: str) -> int:
     return -number if text.startswith("-") else number
 
 
-async def read_json[Body: Input](request: Request, model: type[Body]) -> Body:
+async def read_json[Body: Input](
+    request: Request, model: type[Body], limit: int = MAX_BODY_BYTES, too_large: str = "invalid_input"
+) -> Body:
     media_type = request.headers.get("Content-Type", "").partition(";")[0]
     if media_type.strip().lower() != "application/json":
         raise ServiceError("unsupported_media")
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise ServiceError("invalid_input")
+        if len(body) > limit:
+            raise ServiceError(too_large)
     try:
         return model.model_validate_json(bytes(body))
     except ValidationError as error:
@@ -138,6 +174,9 @@ class Call:
     def reply(self, record: BaseModel, status: int = 200) -> Response:
         return self._renew_cookie(send(record, status))
 
+    def reply_empty(self) -> Response:
+        return self._renew_cookie(Response(status_code=204))
+
     def reply_with_sound(self, sound: AudioOutput) -> Response:
         return self._renew_cookie(Response(sound.data, media_type=sound.media_type))
 
@@ -157,3 +196,13 @@ async def _open_call(request: Request) -> AsyncIterator[Call]:
 
 # "function" closes the services before the reply is sent, not after.
 StudentCall = Annotated[Call, Depends(_open_call, scope="function")]
+
+
+def _need_activity_id(call: StudentCall) -> Call:
+    if call.activity_id is None:
+        raise ServiceError("invalid_input")
+    return call
+
+
+# For an action that must happen only once, even if its reply gets lost.
+IdentifiedCall = Annotated[Call, Depends(_need_activity_id, scope="function")]

@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { characters, countCharacters } from '../lib/characters'
 import { Cloth } from './Cloth'
 import { Hint } from './Hint'
 import { WarningIcon } from './Status'
@@ -18,19 +19,19 @@ type RecallProps = {
   onAnswerChange: (answer: string) => void
   /** True once the book was opened for this question, even before a reload. */
   sourceViewed: boolean
-  /** True while the answer is being checked. It can't be changed until that ends. */
+  /** True while the answer is being checked, or the question is being replaced. It can't be changed until that ends. */
   checking?: boolean
   onCheck: () => void
   onShowInBook: () => void
+  /** Left out where the question can't be replaced by another one. */
+  onReplace?: (() => void) | undefined
   /** What the app is waiting for, or what went wrong. */
   status?: ReactNode
   /** Whether answers may be checked. Null until the student has been asked. */
   permission?: { allowed: boolean; onChange: () => void } | null
   /** Left out where the student can only type. */
-  voice?: Voice
+  voice?: Voice | undefined
 }
-
-const characters = (count: number) => `${count} ${count === 1 ? 'character' : 'characters'}`
 
 /** The student answers from memory while the page is hidden. This screen is
  *  never given the page text, so it cannot leak it. */
@@ -44,6 +45,7 @@ export function Recall({
   checking = false,
   onCheck,
   onShowInBook,
+  onReplace,
   status,
   permission = null,
   voice,
@@ -55,8 +57,7 @@ export function Recall({
   /** The answer isn't complete while the student is still speaking. */
   const cannotCheck = checking || isRecording
 
-  // Counted the way the server counts, so an emoji is one character, not two.
-  const length = Array.from(answer).length
+  const length = countCharacters(answer)
   const over = length - LIMIT
   const nearLimit = length >= COUNTER_STARTS_AT
 
@@ -158,6 +159,22 @@ export function Recall({
           Show in book
         </button>
       </div>
+
+      {onReplace && (
+        <div>
+          <button
+            type="button"
+            onClick={onReplace}
+            aria-describedby={`${id}-replace`}
+            className="min-h-12 cursor-pointer underline"
+          >
+            Ask me something else
+          </button>
+          <p id={`${id}-replace`} className="text-soft">
+            Smriti writes a new question about this page and clears your answer. It uses one of today’s requests.
+          </p>
+        </div>
+      )}
 
       {permission && (
         <div>

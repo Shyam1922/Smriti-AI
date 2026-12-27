@@ -2,17 +2,19 @@
 
 **Remember what you read.**
 
-Smriti AI helps college students and competitive exam aspirants remember what they read. You read a page, hide it, and explain it in your own words. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later.
+Smriti AI helps college students and competitive exam aspirants remember what they read. You read a page, hide it, and explain it in your own words. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later. You can start with the sample book, or add a book of your own from a PDF or by pasting its text.
 
 Built by Shyam Yadav for the Sarvam Year-End Hackathon, Track 01: Read More Books.
 
-## Status on 26 December 2026
+## Status on 27 December 2026
 
-You can try Smriti on your computer in two ways: a [quick demo with sample data](#run-the-browser-demo), or the [real server and database](#run-it-with-the-real-server) with a made-up answer checker. Neither sends anything to Sarvam. With Sarvam switched on, the whole app has worked [once with a made-up spoken answer](#tested-with-sarvam). Sarvam is switched off by default, because each request can use credits.
+You can try Smriti on your computer in two ways: a [quick demo with sample data](#run-the-browser-demo), or the [real server and database](#run-it-with-the-real-server) with a made-up answer checker. Neither sends anything to Sarvam. With Sarvam switched on, the sample book has worked from start to finish [once, with a made-up spoken answer](#tested-with-sarvam). Sarvam is switched off by default, because each request can use credits.
 
 | Part | State |
 |---|---|
 | Read a page, hide it, answer, see feedback, try again | Works |
+| Adding your own book from a PDF or pasted text | Works with practice questions. Up to 5 books of 600,000 characters each, which is about 250 full pages. Writing questions with Sarvam 105B is built but not tried with Sarvam yet. Off by default |
+| Scanned books and old Hindi fonts | Not yet. Smriti says so when a PDF holds only pictures, and shows how the text starts so you can check the letters |
 | Coming back to an open question, a due review or your saved page | Works |
 | Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
 | Deleting your data | Works. Press **Your data** at the top of any screen |
@@ -24,17 +26,21 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 
 ## How it works
 
-1. **Read** a short page.
+1. **Read** a short page from the sample book, or add your own. Choose a PDF and the pages you want, or paste the text. Smriti splits it into short pages, so its page numbers differ from the PDF's.
 2. **Hide it and answer** a question from memory. A block print cloth covers the page.
 3. **See feedback.** The cloth lifts only from the ideas you remembered. Anything you missed stays covered, and you get a hint.
 4. **Try again.** Your earlier answer stays in the box, so you can add to it.
 5. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea or opened the book first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
-To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. You can also answer by voice. The text goes into the answer box first, so you can fix it before it is checked. Sarvam's Saaras model turns speech into text, and its Bulbul model reads feedback aloud. Both are switched off by default.
+Your browser reads the words in a PDF, and only those words go to Smriti's server. The file itself stays with you.
+
+For your own book, Sarvam 105B writes the question from the page you are reading, after you allow it. Smriti checks that the question points to two different parts of that page. If you don't like it, press **Ask me something else** before you check an answer.
+
+To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. You can also answer by voice. The text goes into the answer box first, so you can fix it before it is checked. Sarvam's Saaras model turns speech into text, and its Bulbul model reads feedback aloud. All of this is switched off by default.
 
 ## Run the browser demo
 
-You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24, or 22.12 or later in version 22. The demo doesn't need an API key.
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24, or 22.13 or later in version 22. The demo doesn't need an API key.
 
 ```sh
 git clone https://github.com/Shyam1922/Smriti-AI.git
@@ -47,13 +53,15 @@ Open http://localhost:5173 and press **Next page**, then **Hide the page and ans
 
 To try voice, press **Answer by voice** and tick **Let me use my voice**. Your browser then asks to use your microphone. The recording stays on your computer and always becomes the same example sentence. **Listen to the feedback** plays a short tune instead of speech.
 
+To try your own book, press **Your books**, then **Add a book**. The demo always asks the same example questions about it.
+
 To see what a returning student sees, reload the page with a question open. After a partial answer, the review is due 10 minutes later. Reload then to start it. To start over, stop `npm run dev` and run it again.
 
 If port 5173 is already in use, close the program that is using it and run `npm run dev` again.
 
 ## Run it with the real server
 
-This uses the real server and database. Only the answer checker is made up: it looks for words such as "ageing" and "sprout" and doesn't understand your answer. You don't need an API key.
+This uses the real server and database. Only the answer checker and the question writer are made up. For the sample book, the checker looks for words such as "ageing" and "sprout". For your own book, the questions are general ones, and your answer is compared with the words on the page. Neither understands your answer. You don't need an API key.
 
 You also need [uv](https://docs.astral.sh/uv/), which sets up Python 3.13 or later. Do the steps above first, then stop `npm run dev`. In the main `Smriti-AI` folder, start the server:
 
@@ -64,12 +72,12 @@ uv run --project backend --locked python -m backend.tests.http.sample_server
 In a second terminal, in the `frontend` folder:
 
 ```sh
-npm run dev:backend
+npm run dev:practice
 ```
 
-Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout."
+Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout." To use your own text, press **Your books**, then **Add a book**.
 
-Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. Voice is always off here, so Smriti says it isn't available and you can type instead. This server never calls Sarvam, even if live settings are switched on, and it has no daily limits.
+Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. Voice is always off here, so its buttons are hidden and you type your answers. This server never calls Sarvam, even if live settings are switched on, and it has no daily limits.
 
 ## Run it as one server
 
@@ -89,13 +97,14 @@ Then open http://localhost:8000. Reading works. Checking answers and voice need 
 | `SMRITI_PAGES` | The folder with the built page. The container sets it. Without it, the server only answers requests |
 | `SMRITI_LIVE_CHECKS` | `1` sends answers to Sarvam to be checked, which can use credits. Off by default |
 | `SMRITI_LIVE_SPEECH` | `1` sends recordings and feedback to Sarvam's speech models, which can use credits. Off by default |
+| `SMRITI_LIVE_CHAPTERS` | `1` lets Sarvam work with students' own books, which can use credits. Questions and checking also need `SMRITI_LIVE_CHECKS`, and voice needs `SMRITI_LIVE_SPEECH`. Off by default. Books can still be added and read |
 | `SMRITI_SESSION_DAILY_REQUESTS` | How many Sarvam requests one session can use in a day. The default is 20. Each browser has its own session, and deleting your data starts a new one |
 | `SMRITI_APP_DAILY_REQUESTS` | How many Sarvam requests the whole app can use in a day. The default is 200. Deleting data doesn't lower this count |
 | `SARVAM_API_KEY` | Your Sarvam key. Only needed for live checks and speech. Set it in the host's own settings, never in a file here |
 
 How requests are counted:
 
-- Checking an answer, sending a recording and reading feedback aloud each count as one. The app stops recording at 30 seconds. A longer recording sent straight to the server, up to 60 seconds, can count as two.
+- Writing a question, checking an answer, sending a recording and reading feedback aloud each count as one. The app stops recording at 30 seconds. A longer recording sent straight to the server, up to 60 seconds, can count as two.
 - Once a request is sent to Sarvam, it counts even if it fails or takes too long, because Sarvam may charge for it. Trying again counts as another.
 - Getting the same reply again after a lost connection doesn't count.
 - The counts start again at midnight in India. They limit requests, not money, so also watch the credits in your Sarvam account.
@@ -113,6 +122,8 @@ On 26 December 2026, a made-up answer went through the whole app with real Sarva
 | Read the feedback aloud | Bulbul v3 | 6.9 seconds of sound, which played in the app | 2.36 seconds |
 
 The estimated cost was ₹0.44 before tax, at [Sarvam's listed prices](https://docs.sarvam.ai/api-reference-docs/getting-started/pricing) that day. Reading aloud was ₹0.41 of that. The actual charge was not checked.
+
+Questions about a student's own book were not part of this test.
 
 This was one short sentence in clear English, so it doesn't show how well Smriti understands real students, Hindi or Hinglish speech, or noisy places.
 
@@ -194,11 +205,13 @@ While `npm run dev` is running, http://localhost:5173/samples.html shows the mai
 | Folder | Contents |
 |---|---|
 | [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
-| [frontend/src/lib](frontend/src/lib) | The rules for what the cloth covers and how review times are shown |
+| [frontend/src/lib](frontend/src/lib) | Reading a PDF, and the rules for what the cloth covers and how review times are shown |
 | [frontend/src/api](frontend/src/api) | The code that talks to the server |
 | [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses for the browser demo |
+| [frontend/pdf-worker.ts](frontend/pdf-worker.ts) | A small change to pdf.js, so that joined Hindi letters are read correctly |
 | [backend/app/api](backend/app/api) | The web routes. They check each request before anything else happens |
-| [backend/app/services](backend/app/services) | Sessions, reading, questions, feedback and review times |
+| [backend/app/documents](backend/app/documents) | Splits a student's own book into pages |
+| [backend/app/services](backend/app/services) | Sessions, books, reading, questions, feedback and review times |
 | [backend/app/database](backend/app/database) and [backend/migrations](backend/migrations) | The SQLite database, its tables and the sample book |
 | [backend/app/integrations](backend/app/integrations) and [backend/app/intelligence](backend/app/intelligence) | The requests to Sarvam 105B and to Sarvam's speech models, the checks on their replies and the feedback |
 | [backend/tests](backend/tests) | Backend tests, which never call Sarvam |
@@ -206,13 +219,15 @@ While `npm run dev` is running, http://localhost:5173/samples.html shows the mai
 | [evals](evals) | A script that sends one sample answer to Sarvam 105B. It needs an API key, and each run can use paid credits |
 | [contracts](contracts) | The agreed API, service and data rules, with example responses |
 
-The frontend uses React, TypeScript, Vite and Tailwind CSS. The backend uses Python, FastAPI and SQLite.
+The frontend uses React, TypeScript, Vite and Tailwind CSS. It reads PDFs with [pdf.js](https://mozilla.github.io/pdf.js/) (Apache License 2.0). The backend uses Python, FastAPI and SQLite.
 
 ## Built with care for readers
 
 - The hidden page is removed from the screen's code while you answer, so a screen reader can't read it out either.
 - If the app can't be sure where an idea is on the page, it keeps the whole page covered.
 - The reading flow works with a keyboard, and results are never shown by colour alone.
-- An answer goes to the checker only after the student allows it, and so does a recording.
+- An answer goes to the checker only after the student allows it. Recordings and pages from their own books each need a permission of their own.
+- A PDF is read in the student's browser. The file is never uploaded.
+- A student's own book is visible only in the browser that added it. It can be deleted at any time.
 - The microphone turns off as soon as you stop or leave the screen. A silent recording is never sent.
 - Deleting your data takes two presses, and a double tap can't do it by accident. It also removes your answers from the database file.

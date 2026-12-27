@@ -1,0 +1,946 @@
+{
+  "fixture": true,
+  "version": "v0.4",
+  "draft": 2,
+  "setup": "New session, text_assessment true, speech false, chapter_processing null. Mock providers. Grade at 11:30 IST, reopen before 11:40.",
+  "steps": [
+    {
+      "name": "sample-only",
+      "method": "GET",
+      "path": "/api/v1/books",
+      "request": null,
+      "status": 200,
+      "response": {
+        "books": [
+          {
+            "book": {
+              "book_id": "seed",
+              "title": "The Science of Seeds",
+              "language": "en",
+              "total_pages": 2
+            },
+            "kind": "sample",
+            "bookmark": null,
+            "open_challenges": []
+          }
+        ],
+        "chapter_processing": null,
+        "replaceable_ids": []
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "created",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "add1"
+      },
+      "request": {
+        "client_request_id": "add1",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 201,
+      "response": {
+        "book_id": "b1",
+        "title": "Plant transport",
+        "language": "und",
+        "total_pages": 1
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "creation-replay",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "add1"
+      },
+      "request": {
+        "client_request_id": "add1",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 200,
+      "response": {
+        "book_id": "b1",
+        "title": "Plant transport",
+        "language": "und",
+        "total_pages": 1
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "page",
+      "method": "GET",
+      "path": "/api/v1/books/b1/pages/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "book_id": "b1",
+        "page": 1,
+        "total_pages": 1,
+        "language": "und",
+        "text": "Roots absorb water from soil. Stems carry water to leaves.",
+        "recall_available": true
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "permission",
+      "method": "PUT",
+      "path": "/api/v1/sessions/current/chapter-consent",
+      "request_headers": {
+        "X-Activity-ID": "permit"
+      },
+      "request": {
+        "chapter_processing": true
+      },
+      "status": 200,
+      "response": {
+        "chapter_processing": true
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "written",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "start"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 201,
+      "response": {
+        "challenge_id": "q1",
+        "question": "What roles do roots and stems play in water transport?",
+        "language": "en",
+        "source_viewed": false
+      },
+      "dispatches": 1
+    },
+    {
+      "name": "resumed",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "start"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 200,
+      "response": {
+        "challenge_id": "q1",
+        "question": "What roles do roots and stems play in water transport?",
+        "language": "en",
+        "source_viewed": false
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "viewed",
+      "method": "PUT",
+      "path": "/api/v1/challenges/q1/source-view",
+      "request_headers": {
+        "X-Activity-ID": "view"
+      },
+      "request": {
+        "source_viewed": true
+      },
+      "status": 200,
+      "response": {
+        "source_viewed": true
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "replaced",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "swap"
+      },
+      "request": {},
+      "status": 201,
+      "response": {
+        "challenge_id": "q2",
+        "question": "How does water reach the leaves from the soil?",
+        "language": "en",
+        "source_viewed": true
+      },
+      "dispatches": 1
+    },
+    {
+      "name": "replacement-replay",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "swap"
+      },
+      "request": {},
+      "status": 200,
+      "response": {
+        "challenge_id": "q2",
+        "question": "How does water reach the leaves from the soil?",
+        "language": "en",
+        "source_viewed": true
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "library",
+      "method": "GET",
+      "path": "/api/v1/books",
+      "request": null,
+      "status": 200,
+      "response": {
+        "books": [
+          {
+            "book": {
+              "book_id": "b1",
+              "title": "Plant transport",
+              "language": "und",
+              "total_pages": 1
+            },
+            "kind": "private",
+            "bookmark": null,
+            "open_challenges": [
+              {
+                "challenge_id": "q2",
+                "question": "How does water reach the leaves from the soil?",
+                "language": "en",
+                "source_viewed": true,
+                "book_id": "b1",
+                "page": 1
+              }
+            ]
+          },
+          {
+            "book": {
+              "book_id": "seed",
+              "title": "The Science of Seeds",
+              "language": "en",
+              "total_pages": 2
+            },
+            "kind": "sample",
+            "bookmark": null,
+            "open_challenges": []
+          }
+        ],
+        "chapter_processing": true,
+        "replaceable_ids": [
+          "q2"
+        ]
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "assisted-grade",
+      "method": "POST",
+      "path": "/api/v1/attempts",
+      "request_headers": {
+        "X-Activity-ID": "a"
+      },
+      "request": {
+        "challenge_id": "q2",
+        "client_request_id": "a",
+        "answer": "Roots take in water from the soil.",
+        "source_viewed": true,
+        "feedback_language": "en"
+      },
+      "status": 200,
+      "response": {
+        "attempt_id": "a1",
+        "challenge_id": "q2",
+        "language": "en",
+        "result": "partial",
+        "ideas": [
+          {
+            "idea_id": "root",
+            "status": "covered",
+            "message": "You explained water uptake.",
+            "evidence": {
+              "page": 1,
+              "start": 0,
+              "end": 29,
+              "excerpt": "Roots absorb water from soil."
+            }
+          },
+          {
+            "idea_id": "stem",
+            "status": "missing",
+            "message": "This idea is missing.",
+            "evidence": {
+              "page": 1,
+              "start": 30,
+              "end": 58,
+              "excerpt": "Stems carry water to leaves."
+            }
+          }
+        ],
+        "hint": "What connects the two parts?",
+        "retry_allowed": true,
+        "assessed_at": "2026-12-27T11:30:00+05:30",
+        "next_review_at": "2026-12-27T11:40:00+05:30"
+      },
+      "dispatches": 1
+    },
+    {
+      "name": "grade-replay",
+      "method": "POST",
+      "path": "/api/v1/attempts",
+      "request_headers": {
+        "X-Activity-ID": "a"
+      },
+      "request": {
+        "challenge_id": "q2",
+        "client_request_id": "a",
+        "answer": "Roots take in water from the soil.",
+        "source_viewed": true,
+        "feedback_language": "en"
+      },
+      "status": 200,
+      "response": {
+        "attempt_id": "a1",
+        "challenge_id": "q2",
+        "language": "en",
+        "result": "partial",
+        "ideas": [
+          {
+            "idea_id": "root",
+            "status": "covered",
+            "message": "You explained water uptake.",
+            "evidence": {
+              "page": 1,
+              "start": 0,
+              "end": 29,
+              "excerpt": "Roots absorb water from soil."
+            }
+          },
+          {
+            "idea_id": "stem",
+            "status": "missing",
+            "message": "This idea is missing.",
+            "evidence": {
+              "page": 1,
+              "start": 30,
+              "end": 58,
+              "excerpt": "Stems carry water to leaves."
+            }
+          }
+        ],
+        "hint": "What connects the two parts?",
+        "retry_allowed": true,
+        "assessed_at": "2026-12-27T11:30:00+05:30",
+        "next_review_at": "2026-12-27T11:40:00+05:30"
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "seed-place",
+      "method": "PUT",
+      "path": "/api/v1/bookmarks/seed",
+      "request_headers": {
+        "X-Activity-ID": "save"
+      },
+      "request": {
+        "page": 1
+      },
+      "status": 200,
+      "response": {
+        "book_id": "seed",
+        "page": 1
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "cross-book-opening",
+      "method": "GET",
+      "path": "/api/v1/reader/open",
+      "request": null,
+      "status": 200,
+      "response": {
+        "book": {
+          "book_id": "seed",
+          "title": "The Science of Seeds",
+          "language": "en",
+          "total_pages": 2
+        },
+        "bookmark": {
+          "book_id": "seed",
+          "page": 1
+        },
+        "open_challenge": {
+          "challenge_id": "q2",
+          "question": "How does water reach the leaves from the soil?",
+          "language": "en",
+          "source_viewed": true,
+          "book_id": "b1",
+          "page": 1
+        },
+        "due_reviews": [],
+        "next_review_at": "2026-12-27T11:40:00+05:30"
+      },
+      "dispatches": 0
+    },
+    {
+      "name": "deleted",
+      "method": "DELETE",
+      "path": "/api/v1/books/b1",
+      "request_headers": {
+        "X-Activity-ID": "remove"
+      },
+      "request": null,
+      "status": 204,
+      "response": null,
+      "dispatches": 0
+    },
+    {
+      "name": "after-delete",
+      "method": "GET",
+      "path": "/api/v1/reader/open",
+      "request": null,
+      "status": 200,
+      "response": {
+        "book": {
+          "book_id": "seed",
+          "title": "The Science of Seeds",
+          "language": "en",
+          "total_pages": 2
+        },
+        "bookmark": {
+          "book_id": "seed",
+          "page": 1
+        },
+        "open_challenge": null,
+        "due_reviews": [],
+        "next_review_at": null
+      },
+      "dispatches": 0
+    }
+  ],
+  "cases": [
+    {
+      "after": "created",
+      "setup": "Five private chapters already stored",
+      "name": "sixth",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "add6"
+      },
+      "request": {
+        "client_request_id": "add6",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "book_limit",
+          "message": "Delete a chapter before adding another.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "created",
+      "setup": "Same ID with different title",
+      "name": "changed",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "add1"
+      },
+      "request": {
+        "client_request_id": "add1",
+        "title": "New title",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "request_conflict",
+          "message": "Request changed.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "page",
+      "setup": "No chapter grant",
+      "name": "denied",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "try1"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "consent_required",
+          "message": "Permission required.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "viewed",
+      "setup": "Mock duplicate evidence. q1 stays open and assisted.",
+      "name": "bad-generation",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "bad"
+      },
+      "request": {},
+      "status": 422,
+      "response": {
+        "error": {
+          "code": "no_question",
+          "message": "We couldn't make a question for this page. Try again or keep reading.",
+          "retryable": true,
+          "language": "en"
+        }
+      },
+      "dispatches": 1
+    },
+    {
+      "after": "assisted-grade",
+      "setup": "Preserve schedule",
+      "name": "graded",
+      "method": "POST",
+      "path": "/api/v1/challenges/q2/replace",
+      "request_headers": {
+        "X-Activity-ID": "change"
+      },
+      "request": {},
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "replacement_unavailable",
+          "message": "Continue with the current question.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "created",
+      "setup": "Different active guest",
+      "name": "foreign",
+      "method": "GET",
+      "path": "/api/v1/books/b1/pages/1",
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "Not found.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "created",
+      "setup": "Owner tries deleting seed",
+      "name": "shared",
+      "method": "DELETE",
+      "path": "/api/v1/books/seed",
+      "request_headers": {
+        "X-Activity-ID": "removeSeed"
+      },
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "Not found.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "deleted",
+      "setup": "Old creation ID cannot restore deleted book",
+      "name": "no-resurrection",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "add1"
+      },
+      "request": {
+        "client_request_id": "add1",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "request_conflict",
+          "message": "Request changed.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "deleted",
+      "setup": "Old grade cannot be replayed after deletion",
+      "name": "removed-grade",
+      "method": "POST",
+      "path": "/api/v1/attempts",
+      "request_headers": {
+        "X-Activity-ID": "a"
+      },
+      "request": {
+        "challenge_id": "q2",
+        "client_request_id": "a",
+        "answer": "Roots take in water from the soil.",
+        "source_viewed": true,
+        "feedback_language": "en"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "Not found.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "cross-book-opening",
+      "setup": "At 11:41 IST. Seed challenge q3 also due at 11:40.",
+      "name": "two-due",
+      "method": "GET",
+      "path": "/api/v1/reviews/due",
+      "request": null,
+      "status": 200,
+      "response": {
+        "due_reviews": [
+          {
+            "challenge_id": "q2",
+            "book_id": "b1",
+            "page": 1,
+            "due_at": "2026-12-27T11:40:00+05:30"
+          },
+          {
+            "challenge_id": "q3",
+            "book_id": "seed",
+            "page": 2,
+            "due_at": "2026-12-27T11:40:00+05:30"
+          }
+        ],
+        "next_review_at": "2026-12-27T11:40:00+05:30"
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "permission",
+      "setup": "Another claim active",
+      "name": "in_progress",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "new"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 409,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "response": {
+        "error": {
+          "code": "in_progress",
+          "retryable": true,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "viewed",
+      "setup": "Shared quota exhausted 60 seconds before midnight",
+      "name": "rate_limited",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "new"
+      },
+      "request": {},
+      "status": 429,
+      "headers": {
+        "Retry-After": "60"
+      },
+      "response": {
+        "error": {
+          "code": "rate_limited",
+          "retryable": true,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "cross-book-opening",
+      "setup": "Different guest",
+      "name": "not_found",
+      "method": "DELETE",
+      "path": "/api/v1/books/b1",
+      "request_headers": {
+        "X-Activity-ID": "new"
+      },
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "retryable": false,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "permission",
+      "setup": "No header",
+      "name": "invalid_input",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 422,
+      "response": {
+        "error": {
+          "code": "invalid_input",
+          "retryable": false,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "viewed",
+      "setup": "Timeout after dispatch. Preserve q1.",
+      "name": "generation_timeout",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "new"
+      },
+      "request": {},
+      "status": 504,
+      "response": {
+        "error": {
+          "code": "generation_timeout",
+          "retryable": true,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 1
+    },
+    {
+      "after": "viewed",
+      "setup": "Withdraw during generation. Preserve q1.",
+      "name": "consent_required",
+      "method": "POST",
+      "path": "/api/v1/challenges/q1/replace",
+      "request_headers": {
+        "X-Activity-ID": "new"
+      },
+      "request": {},
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "consent_required",
+          "retryable": false,
+          "message": "This action is unavailable.",
+          "language": "en"
+        }
+      },
+      "dispatches": 1
+    },
+    {
+      "after": "created",
+      "setup": "Saved b1 contains only the single segment 'Water moves.'",
+      "name": "read-only",
+      "method": "GET",
+      "path": "/api/v1/books/b1/pages/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "book_id": "b1",
+        "page": 1,
+        "total_pages": 1,
+        "language": "und",
+        "text": "Water moves.",
+        "recall_available": false
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "permission",
+      "setup": "Saved b1 contains only the single segment 'Water moves.'",
+      "name": "read-only-start",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "short"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "This action is unavailable.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "written",
+      "setup": "Deliberate resume with a different ID.",
+      "name": "fresh-resume",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "resume"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": null
+      },
+      "status": 200,
+      "response": {
+        "challenge_id": "q1",
+        "question": "What roles do roots and stems play in water transport?",
+        "language": "en",
+        "source_viewed": false
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "grade-replay",
+      "setup": "At 11:41 IST, no successor yet.",
+      "name": "private-due",
+      "method": "POST",
+      "path": "/api/v1/challenges",
+      "request_headers": {
+        "X-Activity-ID": "review"
+      },
+      "request": {
+        "book_id": "b1",
+        "page": 1,
+        "review_of": "q2"
+      },
+      "status": 201,
+      "response": {
+        "challenge_id": "q3",
+        "question": "How does water reach the leaves from the soil?",
+        "language": "en",
+        "source_viewed": false
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "replaced",
+      "setup": "First attempt on the retired challenge.",
+      "name": "retired-grade",
+      "method": "POST",
+      "path": "/api/v1/attempts",
+      "request_headers": {
+        "X-Activity-ID": "old"
+      },
+      "request": {
+        "challenge_id": "q1",
+        "client_request_id": "old",
+        "answer": "Roots take in water from the soil.",
+        "source_viewed": true,
+        "feedback_language": "en"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "challenge_closed",
+          "message": "This question is closed.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0
+    },
+    {
+      "after": "sample-only",
+      "setup": "Append spaces after the JSON object.",
+      "name": "oversize",
+      "method": "POST",
+      "path": "/api/v1/books",
+      "request_headers": {
+        "X-Activity-ID": "large"
+      },
+      "request": {
+        "client_request_id": "large",
+        "title": "Plant transport",
+        "text": "Roots absorb water from soil. Stems carry water to leaves."
+      },
+      "status": 413,
+      "response": {
+        "error": {
+          "code": "body_too_large",
+          "message": "Send a smaller request.",
+          "retryable": false,
+          "language": "en"
+        }
+      },
+      "dispatches": 0,
+      "padding_bytes": 98304
+    }
+  ]
+}

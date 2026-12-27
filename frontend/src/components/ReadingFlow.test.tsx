@@ -55,8 +55,12 @@ test('only what the student does on purpose keeps the session alive', async () =
   await press('Save my place')
   await screen.findByText('Your place is saved on page 2.')
 
-  for (const route of ['POST /sessions', 'GET /reader/open', 'GET /books/seed/pages/1']) {
+  for (const route of ['POST /sessions', 'GET /books/seed/pages/1']) {
     expect(server.sentTo(route)).toMatchObject([{ id: null }])
+  }
+  // The app looks these up by itself, as often as it needs.
+  for (const route of ['GET /reader/open', 'GET /books']) {
+    expect(new Set(server.sentTo(route).map(({ id }) => id))).toEqual(new Set([null]))
   }
   const deliberate = [
     'GET /books/seed/pages/2',

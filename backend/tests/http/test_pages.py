@@ -4,7 +4,7 @@ import pytest
 from backend.app import main
 from backend.app.main import create_app
 from backend.tests.http.conftest import ORIGIN, Site, TestClient
-from backend.tests.http.test_errors import ROUTES, assert_error
+from backend.tests.http.test_errors import ROUTES, allowed, assert_error
 
 
 @pytest.fixture
@@ -68,9 +68,9 @@ def test_nothing_else_is_shown(site, path):
 def test_the_api_still_answers_as_before(site):
     site.start()
     assert site.send("GET", "/reader/open").status_code == 200
-    for method, path, _ in ROUTES:
+    for _, path, _ in ROUTES:
         wrong = site.send("PATCH", path)
-        assert (wrong.status_code, wrong.headers["Allow"]) == (405, method)
+        assert (wrong.status_code, wrong.headers["Allow"]) == (405, allowed(path))
         assert_error(wrong, "method_not_allowed")
 
 

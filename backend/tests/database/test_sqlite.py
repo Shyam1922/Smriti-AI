@@ -19,7 +19,7 @@ def path(tmp_path):
 
 def test_empty_schema_idempotent_and_durable(path):
     with transaction(path, write=True) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert db.execute("SELECT count(*) FROM books").fetchone()[0] == 0
         db.execute("INSERT INTO books VALUES (?, ?, ?, ?)", ("b", "Reader's book", "en", 2))
     with pytest.raises(sqlite3.ProgrammingError):
@@ -52,7 +52,7 @@ def test_refuses_other_database(tmp_path):
 
 def test_refuses_newer_version(path):
     with closing(sqlite3.connect(path)) as db:
-        db.execute("PRAGMA user_version = 4")
+        db.execute("PRAGMA user_version = 5")
     with pytest.raises(SchemaError):
         migrate(path)
     with pytest.raises(SchemaError), transaction(path):
@@ -68,7 +68,7 @@ def test_failed_upgrade_rolls_back_schema_and_version(path, monkeypatch, broken)
         with pytest.raises((SchemaError, sqlite3.OperationalError)):
             migrate(path)
     with transaction(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='temporary_change'").fetchone()
 
 
@@ -82,7 +82,7 @@ def test_existing_sessions_survive_usage_upgrade(tmp_path, monkeypatch):
     migrate(file)
     migrate(file)
     with transaction(file) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert tuple(db.execute("SELECT session_id, speech FROM sessions").fetchone()) == ("student", 1)
         assert not db.execute("SELECT * FROM session_usage").fetchone()
         assert not db.execute("SELECT * FROM app_usage").fetchone()
@@ -128,3 +128,31 @@ def test_rollback_on_constraint_error(path):
         db.execute("INSERT INTO pages VALUES ('b',2,'Out of bounds')")
     with transaction(path) as db:
         assert not db.execute("SELECT 1 FROM books").fetchone()
+
+
+def test_v3_upgrade_retains_learning_history(tmp_path, monkeypatch):
+    from backend.app.database.sample_book import add_sample_book
+
+    file = tmp_path / "saved.sqlite"
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite, "_MIGRATIONS", sqlite._MIGRATIONS[:3])
+        migrate(file)
+        add_sample_book(file)
+        with transaction(file, write=True) as db:
+            db.execute("INSERT INTO sessions VALUES ('s',x'01',10,999,1,1)")
+            db.execute("INSERT INTO bookmarks VALUES ('s','seed',2)")
+            db.execute("INSERT INTO challenges VALUES ('c','s','seed-storage',NULL,1,0)")
+            db.execute("INSERT INTO submissions VALUES "
+                       "('s','r','seed-storage','c','answer',1,'en','saved',NULL,NULL)")
+            db.execute("INSERT INTO attempts VALUES "
+                       "('a','s','r','seed-storage','c',1,11,'partial',?)", ('{"evidence":"kept"}',))
+            db.execute("INSERT INTO reviews VALUES ('s','seed-storage','a',99)")
+            tables = ("sessions","bookmarks","pages","required_ideas","challenges","submissions","attempts","reviews")
+            before = {t: db.execute(f"SELECT * FROM {t}").fetchall() for t in tables}
+    migrate(file)
+    migrate(file)
+    with transaction(file) as db:
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        assert db.execute("SELECT current FROM questions WHERE question_id='seed-storage'").fetchone()[0] == 1
+        for table, rows in before.items():
+            assert db.execute(f"SELECT * FROM {table}").fetchall() == rows

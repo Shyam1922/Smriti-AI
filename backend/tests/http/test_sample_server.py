@@ -18,6 +18,7 @@ def test_live_settings_and_limits_do_not_reach_the_practice_server(portal, tmp_p
     monkeypatch.setenv("SARVAM_API_KEY", "made-up-key")
     monkeypatch.setenv("SMRITI_LIVE_CHECKS", "1")
     monkeypatch.setenv("SMRITI_LIVE_SPEECH", "1")
+    monkeypatch.setenv("SMRITI_LIVE_CHAPTERS", "1")
     monkeypatch.setenv("SMRITI_SESSION_DAILY_REQUESTS", "1")
     monkeypatch.setenv("SMRITI_APP_DAILY_REQUESTS", "1")
     monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **_: pytest.fail("called Sarvam"))
@@ -41,6 +42,18 @@ def test_live_settings_and_limits_do_not_reach_the_practice_server(portal, tmp_p
         }
         feedback = send("POST", "/attempts", answer)
         assert (feedback.status_code, feedback.json()["result"]) == (200, "partial")
+
+    text = "Warm air rises over the land. Moist air flows in from the sea."
+    chapter = {"client_request_id": uuid.uuid4().hex, "title": "Monsoon winds", "text": text}
+    book = send("POST", "/books", chapter).json()
+    assert send("PUT", "/sessions/current/chapter-consent", {"chapter_processing": True}).status_code == 200
+    written = send("POST", "/challenges", {"book_id": book["book_id"], "page": 1, "review_of": None})
+    assert written.status_code == 201
+    other = send("POST", f"/challenges/{written.json()['challenge_id']}/replace", {})
+    assert (other.status_code, other.json()["question"] != written.json()["question"]) == (201, True)
+    own = {**answer, "challenge_id": other.json()["challenge_id"], "client_request_id": uuid.uuid4().hex}
+    checked = send("POST", "/attempts", {**own, "answer": "Warm air rises over the land."})
+    assert (checked.status_code, len(checked.json()["ideas"])) == (200, 2)
 
     sound = {"audio": ("answer.wav", wav(bytes([0, 1, 0, 2]) * 8000), "audio/wav")}
     assert_error(send("POST", "/speech/transcribe", files=sound), "unavailable")

@@ -12,7 +12,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
 
   for (const radio of screen.getAllByRole<HTMLInputElement>('radio')) {
     await user.click(radio)
-    const { textContent: heading } = await within(screenArea).findByRole('heading')
+    const { textContent: heading } = await within(screenArea).findByRole('heading', { level: 2 })
     const bookText = passages.test(screenArea.textContent) ? 'text' : 'no text'
     seen.push(`${radio.labels?.[0]?.textContent}: ${heading} (${bookText})`)
   }
@@ -20,9 +20,13 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
   const question = 'Why do seed banks control storage conditions and also test seeds?'
   expect(seen).toEqual([
     'Question left open: Welcome back (no text)',
-    'Review due: Welcome back (no text)',
-    'Only a saved place: Welcome back (no text)',
+    'Two reviews due: Welcome back (no text)',
     'Saved page is hidden: Welcome back (no text)',
+    'Five books: Welcome back (no text)',
+    'Empty: Add a book (no text)',
+    'Pasted text: Add a book (no text)',
+    'PDF chosen: Add a book (no text)',
+    'Too many pages: Add a book (no text)',
     'New reader: The Science of Seeds (text)',
     'Saved place: The Science of Seeds (text)',
     'Long page: The Science of Seeds (text)',
@@ -31,6 +35,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
     `After a reload: ${question} (no text)`,
     `Long answer: ${question} (no text)`,
     'Hindi question: बीज बैंक बीजों को ठंडा क्यों रखते हैं और उनकी जाँच क्यों करते हैं? (no text)',
+    'Own book: Why do monsoon winds blow from the sea? (no text)',
     'One remembered: You remembered 1 of 2 ideas (text)',
     'All remembered: You remembered every idea (text)',
     'None remembered: No ideas remembered yet (no text)',

@@ -25,13 +25,14 @@ A new account can get a **Full** or a **Limited** Trial. A Limited Trial restric
 
 ### 2. Add the settings
 
-In the service's **Variables** tab, add these three:
+In the service's **Variables** tab, add these four:
 
 | Name | Value |
 |---|---|
 | `RAILWAY_DOCKERFILE_PATH` | `/deploy/Dockerfile` |
 | `SMRITI_LIVE_CHECKS` | `0` |
 | `SMRITI_LIVE_SPEECH` | `0` |
+| `SMRITI_LIVE_CHAPTERS` | `0` |
 
 Don't add `SARVAM_API_KEY` yet. Don't add `PORT`, because Railway sets it. The container already sets `SMRITI_DATABASE` and `SMRITI_PAGES`.
 
@@ -99,9 +100,10 @@ Do this only when all of these are true:
 3. Add `SMRITI_APP_DAILY_REQUESTS` with `10` for the first try.
 4. Change `SMRITI_LIVE_CHECKS` and `SMRITI_LIVE_SPEECH` to `1`, then press **Deploy**.
 5. Answer once by voice, check the answer and listen to the feedback. This uses 3 requests, about ₹0.50 in [the last test](../README.md#tested-with-sarvam).
-6. Raise the daily limit when you are happy with it. At 200 requests, a day costs roughly ₹80 before tax if every request reads feedback aloud.
+6. To let Sarvam ask about students' own books, also change `SMRITI_LIVE_CHAPTERS` to `1` and press **Deploy**. This has not been tried with Sarvam yet, so test it with a made-up book first. Writing a question uses 1 request.
+7. Raise the daily limit when you are happy with it. At 200 requests, a day costs roughly ₹80 before tax if every request reads feedback aloud.
 
-**To switch Sarvam off quickly**, change both settings back to `0` and press **Deploy**. Reading keeps working.
+**To switch Sarvam off quickly**, change all three `SMRITI_LIVE_` settings back to `0` and press **Deploy**. Reading keeps working.
 
 ## If something goes wrong
 

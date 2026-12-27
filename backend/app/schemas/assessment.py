@@ -1,4 +1,4 @@
-"""Private seed-bank assessment types. These are not HTTP response records."""
+"""Internal assessment types for sample and private questions. These are not HTTP response records."""
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -40,7 +40,29 @@ class ModelReply(StrictRecord):
         return ideas
 
 
-class IdeaMessage(Judgment):
+class ChapterIdea(StrictRecord):
+    idea_id: str
+    criterion: str
+    source: str
+    hint: str
+    label: str
+
+
+class ChapterAnswer(SeedAnswer):
+    question: str = Field(repr=False)
+    ideas: tuple[ChapterIdea, ChapterIdea] = Field(repr=False)
+
+
+class ChapterJudgment(StrictRecord):
+    idea_id: str
+    status: Status
+
+
+class ChapterReply(StrictRecord):
+    ideas: list[ChapterJudgment] = Field(min_length=2, max_length=2)
+
+
+class IdeaMessage(ChapterJudgment):
     message: str
 
 

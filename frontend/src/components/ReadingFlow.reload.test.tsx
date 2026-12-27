@@ -83,9 +83,9 @@ describe('after a reload', () => {
     await screen.findByText('Your place is saved on page 2.')
 
     const { container, press: pressAfter } = reload()
-    expect(await screen.findByText('Your place is saved on page 2')).toBeInTheDocument()
+    expect(await screen.findByText('Your place is saved on page 2.')).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
-    await pressAfter('Go to page 2')
+    await pressAfter('Read from page 2')
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
     expect(server.sentTo('GET /books/seed/pages/2').at(-1)?.id).not.toBeNull()
     expect(server.sentTo(MARKER)).toHaveLength(0)

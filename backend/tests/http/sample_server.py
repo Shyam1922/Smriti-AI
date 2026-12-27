@@ -1,7 +1,7 @@
 """Runs the real app on port 8000 with a made-up answer checker, to try it without Sarvam.
 
 From the repository root: python -m backend.tests.http.sample_server
-Then, in the frontend folder: npm run dev:backend
+Then, in the frontend folder: npm run dev:practice
 
 The database is temporary and disappears when the server stops.
 """
@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from backend.app.database.sample_book import add_sample_book
 from backend.app.database.sqlite import migrate
+from backend.app.documents.split import split_pages
 from backend.app.intelligence.assessment import assess
 from backend.app.main import clean_up_regularly, create_app
 from backend.app.schemas.assessment import Assessment, ModelReply, SeedAnswer
@@ -38,7 +39,7 @@ def offline_app(path: Path) -> FastAPI:
     """Never calls Sarvam, whatever the settings say, so nothing counts towards the daily limits."""
     migrate(path)
     add_sample_book(path)
-    services = Services(path, look_for_words, offline_demo=True)
+    services = Services(path, look_for_words, split_pages=split_pages, offline_demo=True)
     return create_app(services.open, ["http://localhost:5173"], clean_up_regularly(services))
 
 

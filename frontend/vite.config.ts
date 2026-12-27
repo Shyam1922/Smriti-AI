@@ -1,13 +1,18 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import { pdfWorker } from './pdf-worker.ts'
 import { sampleApi } from './sample-api.ts'
 
-// `npm run dev` uses sample data. `npm run dev:backend` uses the server on port 8000.
+// `npm run dev` uses sample data. The other two use the server on port 8000, and
+// `npm run dev:practice` also says on every screen that it is the practice server.
 export default defineConfig(({ mode }) => {
-  const usesBackend = mode === 'backend'
+  const isPractice = mode === 'practice'
+  const usesBackend = isPractice || mode === 'backend'
   return {
-    plugins: [react(), tailwindcss(), !usesBackend && sampleApi()],
+    plugins: [react(), tailwindcss(), pdfWorker(), !usesBackend && sampleApi()],
+    worker: { format: 'es', plugins: () => [pdfWorker()] },
+    define: isPractice ? { 'import.meta.env.VITE_PRACTICE': 'true' } : {},
     server: {
       port: 5173,
       strictPort: true,

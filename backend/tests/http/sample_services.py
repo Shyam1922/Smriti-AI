@@ -25,6 +25,11 @@ def example(name: str) -> dict:
     return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
 
 
+SCENARIOS = json.loads((FIXTURES.parent / "v0.4" / "scenarios.json").read_text(encoding="utf-8"))
+CHAPTER_STEPS = {step["name"]: step for step in SCENARIOS["steps"]}
+CHAPTER_CASES = {case["name"]: case for case in SCENARIOS["cases"]}
+
+
 class Record(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -45,6 +50,8 @@ class Student:
     attempts: dict = field(default_factory=dict)
     used_activity_ids: set = field(default_factory=set)
     activity_id: str | None = None
+    chapters: dict = field(default_factory=dict)  # the ID it was added with: the book
+    replacements: set = field(default_factory=set)
 
 
 class SampleServices:
@@ -54,7 +61,7 @@ class SampleServices:
         self.calls: list[tuple] = []
         self.open = 0
         self.fail: dict[str, Exception] = {}  # method name: what it raises
-        self.sessions = self.reading = self.challenges = self.assessment = self.reviews = self.speech = self
+        self.sessions = self.books = self.reading = self.challenges = self.assessment = self.reviews = self.speech = self
 
     @asynccontextmanager
     async def connect(self):
@@ -105,6 +112,37 @@ class SampleServices:
         ctx.consent = {"text_assessment": text_assessment, "speech": speech}
         self._renew(ctx)
         return Record(**ctx.consent)
+
+    async def set_chapter_consent(self, ctx, chapter_processing):
+        self._called("set_chapter_consent", chapter_processing)
+        self._renew(ctx)
+        return Record(chapter_processing=chapter_processing)
+
+    async def list_books(self, ctx):
+        self._called("list_books")
+        return Record(**CHAPTER_STEPS["library" if ctx.chapters else "sample-only"]["response"])
+
+    async def add_book(self, ctx, client_request_id, title, text):
+        self._called("add_book", client_request_id, title, text)
+        created = client_request_id not in ctx.chapters
+        if created:
+            ctx.chapters[client_request_id] = Record(**{**CHAPTER_STEPS["created"]["response"], "title": title})
+            self._renew(ctx)
+        return SimpleNamespace(created=created, book=ctx.chapters[client_request_id])
+
+    async def delete_book(self, ctx, book_id):
+        self._called("delete_book", book_id)
+        if book_id not in [book.book_id for book in ctx.chapters.values()]:
+            raise ServiceError("not_found")
+        ctx.chapters.clear()
+        self._renew(ctx)
+
+    async def replace_challenge(self, ctx, challenge_id):
+        self._called("replace_challenge", challenge_id)
+        created = ctx.activity_id not in ctx.replacements
+        ctx.replacements.add(ctx.activity_id)
+        self._renew(ctx)
+        return SimpleNamespace(created=created, challenge=Record(**CHAPTER_STEPS["replaced"]["response"]))
 
     async def open_reader(self, ctx):
         self._called("open_reader")

@@ -1,11 +1,22 @@
-import { ApiError, connectionError, listeningWording, recordingWording, serverError } from './errors'
+import {
+  ApiError,
+  bookWording,
+  connectionError,
+  listeningWording,
+  questionWording,
+  recordingWording,
+  serverError,
+} from './errors'
 import type {
   AttemptInput,
   Bookmark,
+  Book,
+  BookInput,
   Challenge,
   ChallengeInput,
   Consent,
   Feedback,
+  Library,
   Opening,
   Page,
   ReviewSummary,
@@ -13,14 +24,17 @@ import type {
   Transcript,
 } from './types'
 
-/* One function for each route in contracts/api-contract.md, v0.3. Every failure
+/* One function for each route in contracts/api-contract.md, v0.3 and v0.4. Every failure
    is an ApiError. Nothing here retries by itself, because some requests cost
    money: the student decides, and the same activity ID or attempt is sent again. */
 
 // Longer than the server's own limits (2, 15 and 20 seconds), so its answer can arrive.
 const WAIT = 10_000
 const WAIT_FOR_SPEECH = 25_000
+const WAIT_FOR_WRITING = 25_000
 const WAIT_FOR_CHECKING = 30_000
+/** A whole book can take this long to send from a phone. */
+const WAIT_FOR_BOOK = 90_000
 
 type Call = {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -77,8 +91,50 @@ export const readPage = (bookId: string, page: number, activityId: string | null
 export const saveBookmark = (bookId: string, page: number, activityId: string) =>
   json<Bookmark>({ method: 'PUT', path: `/bookmarks/${encodeURIComponent(bookId)}`, body: { page }, activityId })
 
+/** The first question about a page of the student's own book is written by Sarvam. */
 export const createChallenge = (input: ChallengeInput, activityId: string) =>
-  json<Challenge>({ method: 'POST', path: '/challenges', body: input, activityId })
+  json<Challenge>({
+    method: 'POST',
+    path: '/challenges',
+    body: input,
+    activityId,
+    wait: WAIT_FOR_WRITING,
+    wording: questionWording,
+  })
+
+export const replaceChallenge = (challengeId: string, activityId: string) =>
+  json<Challenge>({
+    method: 'POST',
+    path: `/challenges/${encodeURIComponent(challengeId)}/replace`,
+    body: {},
+    activityId,
+    wait: WAIT_FOR_WRITING,
+    wording: questionWording,
+  })
+
+export const listBooks = () => json<Library>({ method: 'GET', path: '/books' })
+
+/** The contract requires the activity ID to equal the request ID. */
+export const addBook = (book: BookInput) =>
+  json<Book>({
+    method: 'POST',
+    path: '/books',
+    body: book,
+    activityId: book.client_request_id,
+    wait: WAIT_FOR_BOOK,
+    wording: bookWording,
+  })
+
+export const deleteBook = (bookId: string, activityId: string) =>
+  send({ method: 'DELETE', path: `/books/${encodeURIComponent(bookId)}`, activityId }, async () => undefined)
+
+export const setChapterConsent = (allowed: boolean, activityId: string) =>
+  json<{ chapter_processing: boolean }>({
+    method: 'PUT',
+    path: '/sessions/current/chapter-consent',
+    body: { chapter_processing: allowed },
+    activityId,
+  })
 
 /** Call this and wait for it before showing the page of an open question. */
 export const markSourceViewed = (challengeId: string, activityId: string) =>
