@@ -77,16 +77,23 @@ def ranges(segments, generated: Generation, previous=None):
     return spans
 
 
-async def practice_generate(segments, previous, seconds):
-    """Deterministic recall exercise for the clearly labelled offline demo."""
+def _practice_ideas(segments, *, skip_headings):
+    page = "".join(segments)
     ideas = []
     start = 0
     for index, segment in enumerate(segments):
+        line = segment.strip()
+        # A short standalone title must not be joined to the next fact.
+        if (skip_headings and len(tokens(line)) <= 8 and len(line.splitlines()) == 1
+                and not re.search(r"""[.!?।॥]["'”’)\]]*$""", line)
+                and not re.match(r"(?:[-*+•‣▪]|\d+[.)])\s", line)):
+            start = index+1
+            continue
         raw = "".join(segments[start:index+1]).strip()
         if len(tokens(raw)) < 3:
             start = max(start, index-1)
             continue
-        if len(raw) > 240 or "".join(segments).count(raw) != 1:
+        if len(raw) > 240 or page.count(raw) != 1:
             start = index+1
             continue
         label = "the first point" if not ideas else "the second point"
@@ -95,6 +102,15 @@ async def practice_generate(segments, previous, seconds):
         start = index+1
         if len(ideas) == 2:
             break
+    return ideas
+
+
+async def practice_generate(segments, previous, seconds):
+    """Deterministic recall exercise for the clearly labelled offline demo."""
+    ideas = _practice_ideas(segments, skip_headings=True)
+    if len(ideas) < 2:
+        # Unpunctuated notes may themselves be the only available evidence.
+        ideas = _practice_ideas(segments, skip_headings=False)
     hindi = bool(re.search(r"[\u0900-\u097f]", "".join(segments)))
     questions = (("इस पन्ने की दो मुख्य बातें क्या हैं?", "दोनों बातों को अपने शब्दों में कैसे समझाएँगे?")
                  if hindi else ("What two points do you remember from this page?",

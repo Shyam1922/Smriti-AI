@@ -4,6 +4,8 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import accumulate
+from pathlib import Path
+from shutil import disk_usage
 
 from ..core.errors import ServiceError
 from ..database.sample_book import BOOK_ID
@@ -15,6 +17,20 @@ Splitter = Callable[[str], list[list[str]]]
 
 # Sessions are free to start, so no visitor may fill the disk that everybody's answers need.
 MOST_STORED = 300 * 1024 * 1024
+# Leave room for SQLite journals and ongoing student activity.
+MIN_FREE = 16 * 1024 * 1024
+
+
+def check_capacity(v, *, after_insert=False):
+    used = stored_bytes(v)
+    if used > MOST_STORED or (used == MOST_STORED and not after_insert):
+        raise ServiceError("unavailable")
+    path = v.db.execute("PRAGMA database_list").fetchone()[2]
+    try:
+        if disk_usage(Path(path).parent).free < MIN_FREE:
+            raise ServiceError("unavailable")
+    except OSError:
+        raise ServiceError("unavailable") from None
 
 
 def stored_bytes(v) -> int:
@@ -74,8 +90,9 @@ class BookService:
             if v.db.execute("SELECT count(*) FROM private_books WHERE session_id=?",
                             (v.session_id,)).fetchone()[0] >= 5:
                 raise ServiceError("book_limit")
-            if self.split is None or stored_bytes(v) >= MOST_STORED:
+            if self.split is None:
                 raise ServiceError("unavailable")
+            check_capacity(v)
             try:
                 pages = self.split(text)
                 if (not isinstance(pages, list) or not pages
@@ -94,6 +111,9 @@ class BookService:
                 v.db.execute("INSERT INTO page_segments VALUES (?,?,?)", (book.book_id, number, json.dumps(ends)))
             finish(v, book.book_id, book.book_id)
             select_book(v, book.book_id)
+            # Include indexes, segment metadata and session updates before commit.
+            # bound_action rolls back everything except the request digest.
+            check_capacity(v, after_insert=True)
             return BookGrant(book, True)
 
         return await bound_action(self.store, ctx, insert)

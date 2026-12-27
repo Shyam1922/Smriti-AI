@@ -402,6 +402,72 @@ async def test_first_use_survives_predispatch_failure(world):
     assert (await library(s)).chapter_processing is True
 
 
+@pytest.mark.parametrize("headings,facts", [
+    ("The World of Plants\n\nWater in Plants", "Roots absorb water. Stems carry water."),
+    ("पौधों की दुनिया\n\nजल का परिवहन", "जड़ें पानी सोखती हैं। तना पानी पहुँचाता है।"),
+    ("Chapter 1\n\nPlant parts", "- Roots absorb water\n- Stems carry water"),
+])
+async def test_practice_grades_facts_after_headings(world, headings, facts):
+    configure(world)
+    s = await world.visitor()
+    text = headings + "\n\n" + facts
+    book = (await add(s, text=text)).book.book_id
+    await grant(s)
+    question = (await start(s, book)).challenge
+    grade = await s.answer(question, text=facts)
+    assert grade.result == "complete"
+    assert [i.evidence.excerpt for i in grade.ideas] == [p.strip() for p in split_pages(facts)[0]]
+    assert (await s.read(1, book=book)).text == text
+
+
+async def test_practice_keeps_unpunctuated_notes():
+    notes = ("Roots absorb water\n\n", "Stems carry water")
+    generated = await practice_generate(notes, None, 1)
+    assert [i.criterion for i in generated.ideas] == [note.strip() for note in notes]
+
+
+async def test_import_crossing_capacity_rolls_back_and_can_retry(world, monkeypatch):
+    configure(world)
+    s = await world.visitor()
+    expiry = await s.expires_at()
+    world.wait(hours=1)
+    text = "Roots absorb water. " * 5000
+    with transaction(world.path) as db:
+        used = books.stored_bytes(SimpleNamespace(db=db))
+    with monkeypatch.context() as patch:
+        patch.setattr(books, "MOST_STORED", used + 16384)
+        for _ in range(2):
+            with refuses("unavailable"):
+                await add(s, text=text)
+        assert await s.expires_at() == expiry
+        assert world.rows("books", "book_id") == [("seed",)]
+        assert not world.rows("private_books") and not world.rows("last_used")
+        with refuses("request_conflict"):
+            await add(s, text="Changed")
+    assert (await add(s, text=text)).created
+    assert not (await add(s, text=text)).created
+
+
+async def test_low_disk_space_still_allows_replay(world, monkeypatch):
+    configure(world)
+    s = await world.visitor()
+    original = await add(s)
+    monkeypatch.setattr(books, "disk_usage", lambda path: SimpleNamespace(free=1))
+    with refuses("unavailable"):
+        await add(s, "next")
+    assert (await add(s)).book == original.book
+
+
+async def test_disk_space_drops_during_import(world, monkeypatch):
+    configure(world)
+    s = await world.visitor()
+    free = iter([books.MIN_FREE * 2, books.MIN_FREE - 1])
+    monkeypatch.setattr(books, "disk_usage", lambda path: SimpleNamespace(free=next(free)))
+    with refuses("unavailable"):
+        await add(s)
+    assert not world.rows("private_books")
+
+
 async def test_a_full_disk_refuses_new_books_until_one_is_deleted(world, monkeypatch):
     configure(world)
     s, other = await world.visitor(), await world.visitor()
