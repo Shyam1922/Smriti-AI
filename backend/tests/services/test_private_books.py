@@ -264,21 +264,25 @@ async def test_mock_transport_only(world, monkeypatch):
 
     def handle(request):
         payload = json.loads(request.content)
-        data = json.loads(payload["messages"][1]["content"])
-        calls.append(data)
-        if "segments" in data:
+        calls.append(payload)
+        if payload["model"] == "sarvam-105b":
+            assert request.url.path == "/v2/chat/completions"
+            data = json.loads(payload["messages"][1]["content"])
             assert set(data) == {"segments"} and payload["max_tokens"] == 1024
             content = dict(language="en", ideas=[
                 dict(first_segment=n, last_segment=n, label=label, criterion=label,
-                     question=question, hint="What connects the parts?")
+                     question=question, hint="What connects the parts?", hint_hi="दोनों हिस्सों में क्या संबंध है?")
                 for n, (label, question) in enumerate([
                     ("water uptake", "What do roots do?"), ("water transport", "What do stems do?"),
                 ], 1)])
         else:
-            assert set(data) == {"question","ideas","answer"}
-            assert data["question"] == "What do roots do? What do stems do?"
-            assert all(set(i) == {"idea_id","criterion","source"} for i in data["ideas"])
-            content = dict(ideas=[dict(idea_id=i["idea_id"],status="contradicted") for i in data["ideas"]])
+            assert request.url.path == "/v2/systemone" and payload["model"] == "sarvam-prism"
+            assert payload["state"]["question"] == "What do roots do? What do stems do?"
+            assert set(payload["questions"]) == {"1", "2"}
+            assert [q["instructions"]["idea"] for q in payload["questions"].values()] == [
+                "water uptake", "water transport"]
+            return httpx.Response(200, json={"model": "sarvam-prism", "answers": {
+                n: {"type": "choice", "choice": "contradicted"} for n in ("2", "1")}})
         return httpx.Response(200, json={"choices":[{"finish_reason":"stop","message":{
             "role":"assistant", "content":json.dumps(content)}}]})
 
@@ -372,9 +376,9 @@ def mock_writer(sent, **changes):
         payload = json.loads(request.content)
         sent.append(json.loads(payload["messages"][1]["content"]))
         later = dict(first_segment=2, last_segment=2, criterion="Water reaches leaves.",
-                     question="Where does it go?", label="Water transport", hint="Consider its destination.")
+                     question="Where does it go?", label="Water transport", hint="Consider its destination.", hint_hi="मंज़िल पर ध्यान दें।")
         earlier = dict(first_segment=1, last_segment=1, criterion="Roots absorb water.",
-                       question="How does water enter?", label="Water intake", hint="Think below ground.")
+                       question="How does water enter?", label="Water intake", hint="Think below ground.", hint_hi="ज़मीन के नीचे सोचिए।")
         earlier.update(changes)
         content = json.dumps({"ideas": [later, earlier], "language": "en"})
         message = {"role": "assistant", "content": content}
@@ -411,6 +415,7 @@ async def test_reverse_reply_saved_in_page_order_and_repeated_replacement_refuse
 @pytest.mark.parametrize("change,text,rule", [
     ({"last_segment": 2}, "Roots absorb water. Water reaches leaves.", "invalid_segment_range"),
     ({"question": "Water reaches leaves?"}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
+    ({"hint_hi": "सोचिए Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"hint": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"criterion": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "repeated_criterion"),
     ({"extra": "private-model-output"}, "Roots absorb water. Water reaches leaves.", "invalid_shape"),
@@ -613,3 +618,74 @@ async def test_a_full_disk_refuses_new_books_until_one_is_deleted(world, monkeyp
     assert (await s.read(1, book=big.book_id)).text
     await remove(s, big.book_id)
     assert (await add(other, "again")).created
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_hindi_feedback_from_saved_question_and_english_replay(world, monkeypatch, legacy):
+    from backend.app.intelligence.generation import Generation
+
+    sent = []
+    configure(world, generate=mock_writer(sent))
+    s = await world.visitor()
+    book = (await add(s, text="Roots absorb water. Water reaches leaves.")).book.book_id
+    await grant(s)
+    # Persist and sign an actual pre-v0.7 JSON shape without bypassing the binding check.
+    with monkeypatch.context() as patch:
+        if legacy:
+            dump = Generation.model_dump_json
+            patch.setattr(Generation, "model_dump_json", lambda obj: dump(
+                obj, exclude={"ideas": {"__all__": {"hint_hi"}}}))
+        q = (await start(s, book)).challenge
+    args = dict(text="मुझे याद नहीं है।", id="first", language="en")
+    old = await s.answer(q, **args)
+    assert old.language == "en" and old.hint == "Think below ground."
+    grade = await s.answer(q, text=args["text"], language="hi", id="second")
+    assert grade.language == "hi" and grade.ideas[0].message == "यह बात आपके जवाब में नहीं है।"
+    assert grade.hint == ("सवाल का जो हिस्सा छूट गया है, उसके बारे में फिर से सोचिए।"
+                          if legacy else "ज़मीन के नीचे सोचिए।")
+    assert grade.ideas[0].evidence == old.ideas[0].evidence
+    assert old == await s.answer(q, **args)
+    assert grade == await s.answer(q, text=args["text"], language="hi", id="second")
+    with refuses("request_conflict"):
+        await s.answer(q, text=args["text"], language="hi", id="first")
+    assert len(sent) == 1 and len(world.rows("attempts")) == 2
+
+
+async def test_hindi_page_practice_uses_answer_language_and_preserves_source(world):
+    configure(world)
+    s = await world.visitor()
+    text = "पौधे जड़ों से पानी लेते हैं। तने पानी को पत्तियों तक पहुँचाते हैं।"
+    book = (await add(s, text=text)).book.book_id
+    await grant(s)
+    q = (await start(s, book)).challenge
+    english = await s.answer(q, text="I forgot.")
+    assert english.language == "en" and english.hint.startswith("Think back")
+    hindi = await s.answer(q, text="मैं भूल गया।", language="hi")
+    assert hindi.language == "hi" and hindi.hint.startswith("सवाल का")
+    assert hindi.ideas[0].evidence.excerpt in text
+    full = await s.answer(q, text=text, language="hi")
+    assert full.result == "complete" and full.hint is None
+    assert all(i.message == "आपने यह बात सही बताई।" for i in full.ideas)
+
+
+async def test_private_hindi_second_hint_and_clarification(world):
+    statuses = ("covered", "contradicted")
+
+    async def judge(answer, seconds):
+        assert answer.feedback_language == "hi"
+        return ChapterReply(ideas=[dict(idea_id=i.idea_id, status=status)
+                                   for i, status in zip(answer.ideas, statuses)])
+
+    configure(world, generate=mock_writer([]), private_check=judge)
+    s = await world.visitor()
+    book = (await add(s, text="Roots absorb water. Water reaches leaves.")).book.book_id
+    await grant(s)
+    q = (await start(s, book)).challenge
+    partial = await s.answer(q, text="जड़ें पानी लेती हैं।", language="hi")
+    assert partial.hint == "मंज़िल पर ध्यान दें।"
+    assert [i.message for i in partial.ideas] == [
+        "आपने यह बात सही बताई।", "यह बात आपके पेज से मेल नहीं खाती।"]
+    statuses = ("missing", "uncertain")
+    unclear = await s.answer(q, text="शायद ऐसा हो।", language="hi")
+    assert unclear.result == "uncertain" and unclear.ideas[1].message == "यह बात साफ़ नहीं है।"
+    assert unclear.hint == "क्या आप इस हिस्से को दूसरे शब्दों में समझा सकते हैं?"

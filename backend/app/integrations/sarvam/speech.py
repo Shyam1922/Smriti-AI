@@ -75,11 +75,11 @@ class SarvamSpeech:
         return Transcript(text=text.strip(), language=language)
 
     async def synthesize(self, text: str, language: str, seconds: float) -> bytes:
-        if language != "en" or not text.strip() or len(text) > 2500:
+        if language not in ("en", "hi") or not text.strip() or len(text) > 2500:
             raise ServiceError("unavailable")
         reply = await self._post(
             "/text-to-speech", seconds,
-            json={"model": "bulbul:v3", "language_code": "en-IN", "text": text,
+            json={"model": "bulbul:v3", "language_code": f"{language}-IN", "text": text,
                   "speech_sample_rate": 16000, "output_audio_codec": "wav"},
         )
         clips = reply.get("audios")

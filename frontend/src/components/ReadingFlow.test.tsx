@@ -1,5 +1,7 @@
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
+import partialAnswer from '../../../contracts/fixtures/v0.3/partial-answer.json'
 import {
   ALL,
   answerBox,
@@ -16,6 +18,7 @@ import {
   TITLE,
   WELCOME,
 } from '../test-flow'
+import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -45,6 +48,30 @@ test('a student reads, answers, gives permission once, uses the hint and remembe
     { challenge_id: 'q1', answer: 'Cold storage and tests', source_viewed: false, feedback_language: 'en' },
   ])
   expect(server.sentTo('PUT /sessions/current/consent')).toHaveLength(1)
+})
+
+test('an answer in Hindi asks for feedback in Hindi, and an English one for English', async () => {
+  const server = connectTestServer()
+  const session = await (await fetch('/api/v1/sessions', { method: 'POST', body: '{}' })).json()
+  server.replyOnce('POST /sessions', 200, { ...session, feedback_languages: ['en', 'hi'] })
+  const { startQuestion, write, checkAndAllow, press, attempts } = openFlow(server)
+  await startQuestion()
+  await write('ठंड में बीज देर तक चलते हैं।')
+  // The stand-in answers only in English, so this reply is given by hand.
+  const { response } = partialAnswer
+  server.replyOnce(ATTEMPTS, 200, { ...response, language: 'hi', hint: 'बीजों की जाँच क्यों होती है?' })
+  await checkAndAllow()
+
+  await heading('आपको 2 में से 1 बात याद रही')
+  await press('Try again')
+  expect(screen.getByText('संकेत')).toBeInTheDocument()
+  expect(screen.getByText('बीजों की जाँच क्यों होती है?')).toHaveAttribute('lang', 'hi')
+
+  await userEvent.clear(answerBox())
+  await write('Cold storage and tests')
+  await press('Check answer')
+  await heading(ONE_OF_TWO)
+  expect(attempts().map(({ feedback_language }) => feedback_language)).toEqual(['hi', 'en'])
 })
 
 test('only what the student does on purpose keeps the session alive', async () => {

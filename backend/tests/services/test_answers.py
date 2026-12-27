@@ -348,3 +348,12 @@ class TestSarvam:
     async def test_it_can_be_switched_off(self):
         with pytest.raises(ServiceError, match="unavailable"):
             await checking_is_off(SeedAnswer(answer="Cold"), 5)
+
+
+async def test_hindi_sample_first_hint_and_uncertainty(student, question):
+    grade = await student.answer(question, ("contradicted", "missing"), language="hi")
+    assert grade.hint == "बीज रखे रहने के दौरान उनमें क्या बदलाव आ सकता है?"
+    assert grade.ideas[0].message == "यह बात आपके पेज से मेल नहीं खाती।"
+    unclear = await student.answer(question, ("missing", "uncertain"), language="hi")
+    assert unclear.ideas[1].message == "यह बात साफ़ नहीं है।"
+    assert unclear.hint == "क्या आप इस हिस्से को दूसरे शब्दों में समझा सकते हैं?"

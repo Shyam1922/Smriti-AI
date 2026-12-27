@@ -3,6 +3,7 @@ import * as api from '../api/client'
 import { ApiError, partWording, type ErrorCode } from '../api/errors'
 import type { Book, Challenge, Consent, Feedback as Result, OpenChallenge, Page } from '../api/types'
 import { EMPTY_DRAFT, TITLE_LIMIT } from '../lib/bookDraft'
+import { answerLanguage } from '../lib/answerLanguage'
 import { ANSWER_LIMIT, countCharacters } from '../lib/characters'
 import { cleanTitle } from '../lib/cleanText'
 import { forgetDrafts, keepDraft, keptDraft } from '../lib/draft'
@@ -21,7 +22,7 @@ import { Recall } from './Recall'
 import { Status } from './Status'
 import { ConfirmDelete, ConfirmDeleteBook, DataDeleted, YourData } from './YourData'
 
-type Opened = { shelf: Shelf; consent: Consent | null }
+type Opened = { shelf: Shelf; consent: Consent | null; feedbackLanguages: string[] }
 
 async function readShelf(): Promise<Shelf> {
   const [{ due_reviews, next_review_at }, library] = await Promise.all([api.openReader(), api.listBooks()])
@@ -30,11 +31,11 @@ async function readShelf(): Promise<Shelf> {
 
 /** Loads what the student has, but no text from a book before they choose one. */
 async function openSmriti(): Promise<Opened> {
-  const { consent } = await api.startSession()
+  const { consent, feedback_languages } = await api.startSession()
   const shelf = await readShelf()
   const open = shelf.library.books.flatMap(({ open_challenges }) => open_challenges)
   forgetDrafts(open.map(({ challenge_id }) => challenge_id))
-  return { shelf, consent }
+  return { shelf, consent, feedbackLanguages: feedback_languages }
 }
 
 /** Every failed request is an ApiError. Anything else is a bug, so it isn't hidden. */
@@ -610,10 +611,11 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     if (!allowed) return ask({ action: 'check' })
     const { challenge_id, source_viewed, book_id, page: number } = current
     const book = findEntry(library, book_id)?.book
+    const feedback_language = answerLanguage(text, opened.feedbackLanguages)
     const checkIt = async () => {
       // The name holds everything that is sent, so only an unchanged answer reuses its ID.
-      const feedback = await send(`check ${JSON.stringify([challenge_id, source_viewed, text])}`, (id) =>
-        api.submitAttempt({ challenge_id, client_request_id: id, answer: text, source_viewed, feedback_language: 'en' }),
+      const feedback = await send(`check ${JSON.stringify([challenge_id, source_viewed, text, feedback_language])}`, (id) =>
+        api.submitAttempt({ challenge_id, client_request_id: id, answer: text, source_viewed, feedback_language }),
       )
       // The passage may not be here yet, as after a reload. Without it, everything stays under the cloth.
       const [passage, next] = await Promise.all([

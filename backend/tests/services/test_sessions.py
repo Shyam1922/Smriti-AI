@@ -14,7 +14,7 @@ PRIVATE = ["sessions", "activity_ids", "bookmarks", "challenges", "submissions",
 async def test_a_new_session_has_no_answer_about_permission(world):
     grant = await world.services.sessions.start(None)
     assert grant.created and grant.session.expires_at == world.now + FORTNIGHT
-    assert grant.session.consent is None and grant.session.feedback_languages == ("en",)
+    assert grant.session.consent is None and grant.session.feedback_languages == ("en", "hi")
     assert grant.token not in repr(grant)
 
 

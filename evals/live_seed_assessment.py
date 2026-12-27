@@ -12,6 +12,7 @@ from pydantic import SecretStr
 
 from backend.app.core.settings import ConfigurationError, load_sarvam_api_key
 from backend.app.integrations.sarvam.assessment import AssessmentError, assess_seed_answer
+from backend.app.intelligence.prompts import marking_request
 from backend.app.schemas.assessment import SeedAnswer
 
 ANSWER = "Seeds ko thandi aur sukhi jagah par rakhte hain taaki woh jaldi kharab na hon."
@@ -32,12 +33,10 @@ class SingleRequest(httpx.AsyncBaseTransport):
         if (
             self.metrics["requests"]
             or request.method != "POST"
-            or str(request.url) != "https://api.sarvam.ai/v2/chat/completions"
+            or str(request.url) != "https://api.sarvam.ai/v2/systemone"
             or len(request.content) > 8192
-            or payload.get("model") != "sarvam-105b"
-            or payload.get("max_tokens") != 256
-            or payload["reasoning_effort"] is not None
-            or payload.get("stream") is not False
+            or payload.get("model") != "sarvam-prism"
+            or payload != marking_request(SeedAnswer(answer=ANSWER))
         ):
             raise AssessmentError("request_blocked")
         self.metrics.update(requests=1, body_bytes=len(request.content))
@@ -47,16 +46,12 @@ class SingleRequest(httpx.AsyncBaseTransport):
         if response.status_code == 200:
             try:
                 usage = response.json().get("usage") or {}
-                prompt = usage.get("prompt_tokens")
-                completion = usage.get("completion_tokens")
+                tokens = usage.get("input_tokens")
             except (ValueError, AttributeError, RecursionError):
                 return response  # The adapter handles invalid envelopes.
-            if all(type(n) is int and 0 <= n <= 131072 for n in (prompt, completion)):
-                # Published INR per million tokens, conservatively ignoring cache discounts.
-                self.metrics.update(
-                    prompt_tokens=prompt, completion_tokens=completion,
-                    estimated_inr=(10 * prompt + 25 * completion) / 1_000_000,
-                )
+            if type(tokens) is int and 0 <= tokens <= 131072:
+                # CL-167 estimate for Prism input, not a billing receipt.
+                self.metrics.update(input_tokens=tokens, estimated_inr=4 * tokens / 1_000_000)
         return response
 
     async def aclose(self):

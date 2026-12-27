@@ -47,7 +47,8 @@ def requests(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_voice_round_trip(world, requests, monkeypatch):
+@pytest.mark.parametrize("language", ["en", "hi"])
+async def test_voice_round_trip(world, requests, monkeypatch, language):
     monkeypatch.setenv("SMRITI_LIVE_SPEECH", "1")
     world.services = Services(world.path, world.check, lambda: world.now)
     origin = "https://smriti.test"
@@ -55,7 +56,8 @@ async def test_voice_round_trip(world, requests, monkeypatch):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url=origin + "/api/v1/", headers={"Origin": origin}
     ) as client:
-        await client.post("sessions", json={})
+        session = await client.post("sessions", json={})
+        assert session.json()["feedback_languages"] == ["en", "hi"]
         files = {"audio": ("private-name.wav", SOUND, "audio/wav")}
         denied = await client.post("speech/transcribe", files=files)
         assert denied.status_code == 403 and not requests
@@ -71,11 +73,20 @@ async def test_voice_round_trip(world, requests, monkeypatch):
         await client.put("sessions/current/consent", json={"text_assessment": True, "speech": True})
         challenge = await client.post("challenges", json={"book_id": "seed", "page": 2, "review_of": None})
         world.verdict = PARTIAL
+        invalid = await client.post("attempts", headers={"X-Activity-ID": "invalid"}, json={
+            "challenge_id": challenge.json()["challenge_id"], "client_request_id": "invalid",
+            "answer": "private", "feedback_language": "fr", "source_viewed": False,
+        })
+        assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "invalid_input"
+        assert len(requests) == 1 and not world.checked
         grade = (await client.post("attempts", headers={"X-Activity-ID": "check"}, json={
             "challenge_id": challenge.json()["challenge_id"], "client_request_id": "check",
-            "answer": "private response", "feedback_language": "en", "source_viewed": False,
+            "answer": "बीज ठंडे रहते हैं।", "feedback_language": language, "source_viewed": False,
         })).json()
         world.wait(minutes=1)
+        assert grade["language"] == language
+        if language == "hi":
+            assert grade["hint"].startswith("कर्मचारियों")
         result = await client.post("speech/synthesize", json={"attempt_id": grade["attempt_id"]},
                                    headers={"X-Activity-ID": "play"})
         assert result.content == SOUND and result.headers["content-type"] == "audio/wav"
@@ -87,7 +98,7 @@ async def test_voice_round_trip(world, requests, monkeypatch):
         payload = json.loads(requests[-1].content)
         assert payload == {
             "text": " ".join([i["message"] for i in grade["ideas"]] + [grade["hint"]]),
-            "model": "bulbul:v3", "language_code": "en-IN", "output_audio_codec": "wav", "speech_sample_rate": 16000,
+            "model": "bulbul:v3", "language_code": f"{language}-IN", "output_audio_codec": "wav", "speech_sample_rate": 16000,
         }
 
 

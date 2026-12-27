@@ -139,13 +139,42 @@ test('nothing remembered is said plainly', () => {
   expect(screen.getByRole('heading', { name: 'No ideas remembered yet' })).toBeInTheDocument()
 })
 
-test('question, messages and hint carry their own language, labels do not', () => {
+test('question, messages and hint carry their own language', () => {
   show(sample('missing', { language: 'hi' }), { questionLanguage: 'bn' })
 
   expect(screen.getByText('Why do seed banks test seeds?')).toHaveAttribute('lang', 'bn')
   expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'hi')
   expect(screen.getByText('How do they know the seeds still work?')).toHaveAttribute('lang', 'hi')
-  expect(screen.getByText('Missing').closest('[lang]')).toBeNull()
+})
+
+test.each<[IdeaStatus, string, string]>([
+  ['covered', 'याद रहा', 'आपको सारी बातें याद रहीं'],
+  ['missing', 'छूट गया', 'आपको 2 में से 1 बात याद रही'],
+  ['contradicted', 'किताब से मेल नहीं खाता', 'आपको 2 में से 1 बात याद रही'],
+  ['uncertain', 'अभी साफ़ नहीं', 'आपके जवाब का एक हिस्सा अभी साफ़ नहीं है'],
+])('Hindi feedback names a %s idea in Hindi', (status, label, heading) => {
+  show(sample(status, { language: 'hi' }))
+
+  expect(screen.getByRole('heading', { name: heading })).toHaveAttribute('lang', 'hi')
+  const row = screen.getAllByRole('listitem')[1]!
+  expect(row).toHaveTextContent(`${label}Message about the second idea.`)
+  expect(screen.getAllByText(label).at(-1)).toHaveAttribute('lang', 'hi')
+  if (status !== 'covered') expect(screen.getByText('संकेत')).toHaveAttribute('lang', 'hi')
+})
+
+test('nothing remembered is said plainly in Hindi too', () => {
+  const feedback = sample('missing', { language: 'hi' })
+  feedback.ideas[0]!.status = 'missing'
+  show(feedback)
+
+  expect(screen.getByRole('heading', { name: 'अभी कोई बात याद नहीं आई' })).toBeInTheDocument()
+})
+
+test('a language without its own words here keeps English labels, marked as English', () => {
+  show(sample('missing', { language: 'ta' }))
+
+  expect(screen.getByText('Missing')).toHaveAttribute('lang', 'en')
+  expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'ta')
 })
 
 test('the next review is shown when one is planned', () => {

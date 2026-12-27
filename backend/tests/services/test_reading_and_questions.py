@@ -7,8 +7,8 @@ import pytest
 
 from backend.app.database.sample_book import add_sample_book
 from backend.app.database.sqlite import transaction
-from backend.app.intelligence.prompts import messages
-from backend.app.schemas.assessment import SeedAnswer
+from backend.app.intelligence.prompts import marking_request
+from backend.app.schemas.assessment import IDEA_ORDER, SeedAnswer
 from backend.tests.services.conftest import COMPLETE, PARTIAL, UNCERTAIN, refuses
 
 pytestmark = pytest.mark.asyncio
@@ -24,10 +24,11 @@ async def test_the_sample_book_matches_the_approved_pages(world):
 
 
 async def test_the_sample_question_matches_what_is_sent_for_checking(world):
-    sent = json.loads(messages(SeedAnswer(answer="x"))[1]["content"])
-    assert world.rows("questions", "question") == [(sent["question"],)]
+    sent = marking_request(SeedAnswer(answer="x"))
+    assert world.rows("questions", "question") == [(sent["state"]["question"],)]
     assert world.rows("required_ideas", "idea_id, criterion, excerpt") == [
-        (idea["idea_id"], idea["criterion"], idea["source"]) for idea in sent["ideas"]
+        (key, item["instructions"]["idea"], item["instructions"]["page"])
+        for key, item in zip(IDEA_ORDER, sent["questions"].values(), strict=True)
     ]
 
 

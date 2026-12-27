@@ -13,8 +13,8 @@ from ..core.errors import ServiceError
 from ..core.settings import ConfigurationError, load_sarvam_api_key
 from ..database.sample_book import BOOK_ID, matches_checker
 from ..integrations.sarvam.assessment import AssessmentError, assess_seed_answer
-from ..intelligence.assessment import assess_chapter, practice_check
-from ..schemas.assessment import Assessment, ChapterAnswer, ChapterReply, SeedAnswer
+from ..intelligence.assessment import assess, assess_chapter, practice_check
+from ..schemas.assessment import Assessment, ChapterAnswer, ChapterReply, ModelReply, SeedAnswer
 from ..schemas.records import Feedback, IdeaFeedback
 from .challenges import being_checked, find_challenge, required_ideas, update_challenge
 from .chapter_state import check_busy, require_chapter, require_live
@@ -140,7 +140,9 @@ class AssessmentService:
                 return key
 
             key = await self._store.visit(ctx, authorize)
-            judged = await self._ask(private or SeedAnswer(answer=answer), ctx.deadline - time.monotonic(), key)
+            submission = (private.model_copy(update={"feedback_language": feedback_language}) if private
+                          else SeedAnswer(answer=answer, feedback_language=feedback_language))
+            judged = await self._ask(submission, ctx.deadline - time.monotonic(), key)
 
             def commit(v):
                 validate(v)
@@ -164,7 +166,12 @@ class AssessmentService:
                     raise ServiceError("unavailable") from None
             if key is not None:
                 return await ask_sarvam(answer, seconds, key=key)
-            return await self._check(answer, seconds)
+            result = await self._check(answer, seconds)
+            if result.language != answer.feedback_language:
+                # Older practice checkers render English. Reuse only their judgments.
+                reply = ModelReply(ideas=[i.model_dump(exclude={"message"}) for i in result.ideas])
+                return assess(reply, answer.feedback_language)
+            return result
         except AssessmentError as error:
             raise ServiceError(error.code, error.retry_after) from None
         except ConfigurationError:

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
+import { feedbackWords } from '../lib/feedbackWords'
 import { reviewLabel } from '../lib/reviewTime'
 import { Hint } from './Hint'
 import { Listen, type Listening } from './Listen'
@@ -43,13 +44,6 @@ const link = 'min-h-12 cursor-pointer self-start underline'
 const mainButton = `${button} bg-bottle text-white`
 const otherButton = `${button} border-bottle border-2`
 
-const statusLabels: Record<IdeaStatus, string> = {
-  covered: 'Remembered',
-  missing: 'Missing',
-  contradicted: 'Doesn’t match the book',
-  uncertain: 'Not clear yet',
-}
-
 /** Each status has its own shape, so meaning never depends on colour. */
 const statusIcons: Record<IdeaStatus, ReactNode> = {
   covered: (
@@ -73,14 +67,6 @@ const statusIcons: Record<IdeaStatus, ReactNode> = {
   ),
 }
 
-function headline({ result, ideas }: FeedbackResult) {
-  if (result === 'complete') return 'You remembered every idea'
-  if (result === 'uncertain') return 'Part of your answer isn’t clear yet'
-  const remembered = ideas.filter((idea) => idea.status === 'covered').length
-  if (remembered === 0) return 'No ideas remembered yet'
-  return `You remembered ${remembered} of ${ideas.length} ideas`
-}
-
 export function Feedback({
   question,
   questionLanguage,
@@ -97,13 +83,15 @@ export function Feedback({
   listening,
   status,
 }: FeedbackProps) {
-  const { language, ideas, hint, retry_allowed, next_review_at } = feedback
+  const { language, result, ideas, hint, retry_allowed, next_review_at } = feedback
+  const words = feedbackWords(language)
+  const remembered = ideas.filter((idea) => idea.status === 'covered').length
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
-          {headline(feedback)}
+        <h2 lang={words.language} tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
+          {result === 'partial' ? words.partial(remembered, ideas.length) : words[result]}
         </h2>
         <p lang={questionLanguage} className="mt-3">
           {question}
@@ -134,7 +122,9 @@ export function Feedback({
               {statusIcons[idea.status]}
             </svg>
             <div>
-              <p className="font-medium">{statusLabels[idea.status]}</p>
+              <p lang={words.language} className="font-medium">
+                {words.status[idea.status]}
+              </p>
               <p lang={language}>{idea.message}</p>
             </div>
           </li>

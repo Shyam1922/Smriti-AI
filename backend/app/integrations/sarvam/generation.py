@@ -3,7 +3,7 @@ import json
 
 from pydantic import Field
 
-from ...intelligence.generation import GeneratedText, Generation, Idea, LanguageTag
+from ...intelligence.generation import GeneratedText, Generation, HindiHint, Idea, LanguageTag
 from .assessment import complete
 
 _INSTRUCTIONS = """Write a recall exercise about a page that a student has just read. The student answers
@@ -24,6 +24,7 @@ For each idea give:
   seeing the page, and never states or gives away either fact.
 - label: two to five English words that name the topic but not the fact, for example "What roots do".
 - hint: one short English sentence that points the student to the fact without stating it.
+- hint_hi: one short Hindi hint in Devanagari for the same idea. Never reveal either fact.
 Last, give language: the BCP 47 tag of the page language, for example en or hi.
 Respond only with the requested JSON."""
 
@@ -36,6 +37,7 @@ class QuestionPart(GeneratedText):
     question: str = Field(min_length=1, max_length=145)
     label: str = Field(min_length=1, max_length=80)
     hint: str = Field(min_length=1, max_length=160)
+    hint_hi: HindiHint
 
 
 class QuestionReply(GeneratedText):

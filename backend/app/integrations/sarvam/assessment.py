@@ -7,10 +7,11 @@ import httpx
 from pydantic import SecretStr
 
 from ...intelligence.assessment import assess
-from ...intelligence.prompts import messages
-from ...schemas.assessment import Assessment, ChapterAnswer, ChapterReply, ModelReply, SeedAnswer
+from ...intelligence.prompts import PRISM, marking_request
+from ...schemas.assessment import IDEA_ORDER, Assessment, ChapterAnswer, ChapterReply, ModelReply, SeedAnswer
 
-_ENDPOINT = "https://api.sarvam.ai/v2/chat/completions"
+_PRISM_ENDPOINT = "https://api.sarvam.ai/v2/systemone"
+_CHAT_ENDPOINT = "https://api.sarvam.ai/v2/chat/completions"
 
 
 class AssessmentError(Exception):
@@ -31,7 +32,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _parse(response: httpx.Response, schema=ModelReply, invalid="unavailable"):
+def _envelope(response: httpx.Response, invalid: str):
     if response.status_code == 429:
         delay = response.headers.get("Retry-After", "")
         seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay) <= 9 else 30
@@ -39,9 +40,39 @@ def _parse(response: httpx.Response, schema=ModelReply, invalid="unavailable"):
     if response.status_code != 200:
         raise AssessmentError("unavailable")
     try:
-        envelope = json.loads(response.content, object_pairs_hook=_unique_object)
+        data = json.loads(response.content, object_pairs_hook=_unique_object)
+        if not isinstance(data, dict) or "error" in data:
+            raise ValueError
+        return data
+    except (ValueError, RecursionError):
+        raise AssessmentError(invalid) from None
+
+
+def _parse_prism(envelope, submission):
+    # Match by wire ID, never by provider iteration order. Ignore scores and free text.
+    chapter = isinstance(submission, ChapterAnswer)
+    ids = [idea.idea_id for idea in submission.ideas] if chapter else IDEA_ORDER
+    try:
+        answers = envelope["answers"]
+        if envelope["model"] != PRISM or not isinstance(answers, dict) or set(answers) != {"1", "2"}:
+            raise ValueError
+        judgments = []
+        for n, idea_id in enumerate(ids, 1):
+            item = answers[str(n)]
+            if item["type"] != "choice":
+                raise ValueError
+            judgments.append({"idea_id": idea_id, "status": item["choice"]})
+        if chapter:
+            return ChapterReply(ideas=judgments)
+        return assess(ModelReply(ideas=judgments), submission.feedback_language)
+    except (ValueError, TypeError, KeyError):
+        raise AssessmentError("unavailable") from None
+
+
+def _parse_chat(envelope, schema, invalid):
+    try:
         choices = envelope["choices"]
-        if not isinstance(choices, list) or len(choices) != 1 or "error" in envelope:
+        if not isinstance(choices, list) or len(choices) != 1:
             raise ValueError
         choice = choices[0]
         message = choice["message"]
@@ -71,41 +102,24 @@ async def assess_seed_answer(
         raise AssessmentError("assessment_timeout")
     if not api_key.get_secret_value().strip():
         raise AssessmentError("unavailable")
-    payload = {
-        "model": "sarvam-105b",
-        "messages": messages(submission),
-        "reasoning_effort": None,
-        "temperature": 0,
-        "max_tokens": 256,
-        "stream": False,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "seed_assessment",
-                "strict": True,
-                "schema": ModelReply.model_json_schema(),
-            },
-        },
-    }
-    if isinstance(submission, ChapterAnswer):
-        output = payload["response_format"]["json_schema"]
-        output["name"] = "chapter_assessment"
-        output["schema"] = ChapterReply.model_json_schema()
-        output["schema"]["$defs"]["ChapterJudgment"]["properties"]["idea_id"]["enum"] = [
-            idea.idea_id for idea in submission.ideas
-        ]
-        return await complete(payload, api_key, transport, budget, ChapterReply)
-    return assess(await complete(payload, api_key, transport, budget, ModelReply))
+    response = await _post(_PRISM_ENDPOINT, marking_request(submission), api_key, transport, budget,
+                           "assessment_timeout")
+    return _parse_prism(_envelope(response, "unavailable"), submission)
 
 
 async def complete(payload, api_key, transport, budget, schema, *, invalid="unavailable", timeout="assessment_timeout"):
+    response = await _post(_CHAT_ENDPOINT, payload, api_key, transport, budget, timeout)
+    return _parse_chat(_envelope(response, invalid), schema, invalid)
+
+
+async def _post(endpoint, payload, api_key, transport, budget, timeout):
     try:
         async with asyncio.timeout(budget):
             async with httpx.AsyncClient(
                 transport=transport, timeout=budget, follow_redirects=False, trust_env=False
             ) as client:
-                response = await client.post(
-                    _ENDPOINT,
+                return await client.post(
+                    endpoint,
                     headers={"api-subscription-key": api_key.get_secret_value()},
                     json=payload,
                 )
@@ -113,4 +127,3 @@ async def complete(payload, api_key, transport, budget, schema, *, invalid="unav
         raise AssessmentError(timeout) from None
     except httpx.RequestError:
         raise AssessmentError("unavailable") from None
-    return _parse(response, schema, invalid)

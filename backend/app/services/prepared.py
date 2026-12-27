@@ -3,7 +3,7 @@ import json
 import secrets
 
 from ..core.errors import ServiceError
-from ..intelligence.generation import Generation, QuestionRejected, QuestionRule, ranges
+from ..intelligence.generation import StoredGeneration, QuestionRejected, QuestionRule, ranges
 from ..schemas.assessment import ChapterAnswer, ChapterIdea
 from .chapter_state import fingerprint
 from .evidence import RequiredIdea, verify
@@ -59,7 +59,7 @@ def snapshot(v, qid, answer):
         "SELECT idea_id,criterion,start_offset,end_offset,excerpt FROM required_ideas"
         " WHERE question_id=? ORDER BY start_offset", (qid,))]
     try:
-        g = Generation.model_validate_json(row["details"])
+        g = StoredGeneration.model_validate_json(row["details"])
         if (row["binding"] != fingerprint(qid, page.book_id, page.page, segments, row["details"], rows)
                 or (row["question"], row["language"]) != (g.question, g.language)
                 or rows != verified(page, segments, g, [r[0] for r in rows])):
@@ -67,6 +67,6 @@ def snapshot(v, qid, answer):
     except ValueError:
         raise ServiceError("unavailable") from None
     return ChapterAnswer(answer=answer, question=g.question, ideas=tuple(
-        ChapterIdea(idea_id=r[0], criterion=i.criterion, source=r[4], hint=i.hint, label=i.label)
+        ChapterIdea(idea_id=r[0], criterion=i.criterion, source=r[4], hint=i.hint, hint_hi=i.hint_hi, label=i.label)
         for i, r in zip(g.ideas, rows)
     ))

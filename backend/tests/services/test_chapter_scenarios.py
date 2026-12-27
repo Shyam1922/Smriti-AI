@@ -46,7 +46,7 @@ async def test_scenarios(world, monkeypatch, branch):
         question = STEPS["replaced" if previous else "written"]["response"]["question"]
         return dict(question=question, language="en", ideas=[
             dict(first_segment=n, last_segment=n, label=label, criterion=label,
-                 hint="What connects the two parts?")
+                 hint="What connects the two parts?", hint_hi="दोनों हिस्सों में क्या संबंध है?")
             for n, label in zip([1, 1 if active == "bad-generation" else 2], ["water uptake", "water transport"])
         ])
 

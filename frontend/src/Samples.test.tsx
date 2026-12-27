@@ -43,7 +43,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
     'Wrong claim: You remembered 1 of 2 ideas (text)',
     'Unclear answer: Part of your answer isn’t clear yet (text)',
     'Bad position: You remembered 1 of 2 ideas (no text)',
-    'Hindi feedback: You remembered 1 of 2 ideas (text)',
+    'Hindi feedback: आपको 2 में से 1 बात याद रही (text)',
   ])
 })
 

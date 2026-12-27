@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.app.intelligence.assessment import assess
-from backend.app.intelligence.prompts import messages
+from backend.app.intelligence.prompts import marking_request
 from backend.app.schemas.assessment import ModelReply, SeedAnswer
 
 STATUSES = ["covered", "missing", "contradicted", "uncertain"]
@@ -65,7 +65,7 @@ def test_invalid_answer(answer):
         SeedAnswer(answer=answer)
 
 
-@pytest.mark.parametrize("extra", [{"feedback_language": "hi"}, {"session_id": "private"}])
+@pytest.mark.parametrize("extra", [{"feedback_language": "fr"}, {"session_id": "private"}])
 def test_unsupported_input(extra):
     with pytest.raises(ValidationError):
         SeedAnswer(answer="test", **extra)
@@ -77,12 +77,10 @@ def test_unsupported_input(extra):
 ])
 def test_untrusted_answer_is_preserved_only_as_data(answer):
     submission = SeedAnswer(answer=answer)
-    system, user = messages(submission)
-    assert system["role"] == "system" and answer not in system["content"]
-    assert user["role"] == "user"
-    data = json.loads(user["content"])
-    assert set(data) == {"question", "ideas", "answer"}
-    assert data["answer"] == answer
+    payload = marking_request(submission)
+    assert set(payload["state"]) == {"question", "student_answer"}
+    assert payload["state"]["student_answer"] == answer
     assert answer not in repr(submission)
-    assert "fresh crop" not in user["content"]
-    assert [i["idea_id"] for i in data["ideas"]] == ["storage", "germination"]
+    assert answer not in json.dumps(payload["questions"], ensure_ascii=False)
+    assert "fresh crop" not in str(payload)
+    assert list(payload["questions"]) == ["1", "2"]

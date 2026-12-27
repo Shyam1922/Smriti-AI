@@ -71,6 +71,8 @@ class RealSite(Site):
             if key in case["response"]:
                 self.ids.setdefault(case["response"][key], body[key])
         actual, expected = self.translate(body), self.translate(case["response"])
+        if "feedback_languages" in expected:
+            expected["feedback_languages"] = ["en", "hi"]  # the examples are from v0.3, and v0.7 added Hindi
         if name in OWN_WORDS:
             for reply in (actual, expected):
                 assert reply.pop("hint")
@@ -163,6 +165,23 @@ def test_the_approved_refusals(real):
     assert refused(real.send("PUT", "/bookmarks/seed", {"page": 10**400}, "far"), (404, "not_found"))
     real.send("PUT", "/sessions/current/consent", {"text_assessment": False, "speech": False}, "no")
     assert refused(send({}), (403, "consent_required"))
+
+
+def test_an_answer_in_hindi_gets_hindi_feedback(real):
+    real.replay("challenge")
+    english = {**example("partial-answer")["request"], "challenge_id": real.ids["q1"], "client_request_id": "english"}
+    hindi = {**english, "answer": "बीज ठंडे रहते हैं।", "client_request_id": "hindi", "feedback_language": "hi"}
+    real.statuses = ["covered", "missing"]
+    before = real.send("POST", "/attempts", english, "english").json()
+    reply = real.send("POST", "/attempts", hindi, "hindi").json()
+    assert reply["language"] == "hi" and reply["result"] == "partial"
+    assert [idea["message"] for idea in reply["ideas"]] == ["आपने यह बात सही बताई।", "यह बात आपके जवाब में नहीं है।"]
+    assert reply["hint"] == "कर्मचारियों को कैसे पता चलता है कि रखे हुए बीज अभी भी काम के हैं?"
+    # The words from the book stay as they are in the book.
+    assert [idea["evidence"] for idea in reply["ideas"]] == [idea["evidence"] for idea in before["ideas"]]
+    assert before["language"] == "en" and real.send("POST", "/attempts", english, "english").json() == before
+    assert real.send("POST", "/attempts", hindi, "hindi").json() == reply and real.count("attempts") == 2
+    assert refused(real.send("POST", "/attempts", {**hindi, "feedback_language": "en"}, "hindi"), (409, "request_conflict"))
 
 
 def test_a_finished_question_refuses_a_late_look(real):

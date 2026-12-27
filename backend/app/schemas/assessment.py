@@ -14,7 +14,7 @@ class StrictRecord(BaseModel):
 
 class SeedAnswer(StrictRecord):
     answer: str = Field(min_length=1, max_length=10_000, repr=False)
-    feedback_language: Literal["en"] = "en"
+    feedback_language: Literal["en", "hi"] = "en"
 
     @field_validator("answer")
     @classmethod
@@ -45,6 +45,7 @@ class ChapterIdea(StrictRecord):
     criterion: str
     source: str
     hint: str
+    hint_hi: str | None = None
     label: str
 
 
@@ -67,7 +68,7 @@ class IdeaMessage(ChapterJudgment):
 
 
 class Assessment(StrictRecord):
-    language: Literal["en"]
+    language: Literal["en", "hi"]
     result: Literal["complete", "partial", "uncertain"]
     ideas: tuple[IdeaMessage, IdeaMessage]
     hint: str | None

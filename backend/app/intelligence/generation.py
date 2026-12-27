@@ -4,7 +4,7 @@ import unicodedata
 from enum import Enum
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import AfterValidator, Field, field_validator
 
 from ..schemas.assessment import StrictRecord
 
@@ -33,7 +33,19 @@ class GeneratedText(StrictRecord):
         return value
 
 
-class Idea(GeneratedText):
+def _require_devanagari(text: str) -> str:
+    if not any(c.isalpha() and unicodedata.name(c, "").startswith("DEVANAGARI ") for c in text):
+        raise ValueError("Missing Devanagari letter")
+    return text
+
+
+HindiHint = Annotated[str, Field(min_length=1, max_length=160), AfterValidator(_require_devanagari)]
+FALLBACK_HI = "सवाल का जो हिस्सा छूट गया है, उसके बारे में फिर से सोचिए।"
+
+
+class StoredIdea(GeneratedText):
+    # Only pre-v0.7 snapshots can omit the Hindi hint.
+    hint_hi: HindiHint | None = None
     criterion: str = Field(min_length=1, max_length=240)
     first_segment: int = Field(ge=1)
     last_segment: int = Field(ge=1)
@@ -41,14 +53,22 @@ class Idea(GeneratedText):
     label: str = Field(min_length=1, max_length=80)
 
 
+class Idea(StoredIdea):
+    hint_hi: HindiHint
+
+
 LanguageTag = Annotated[str, Field(
     pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-[A-Za-z]{2}|-[0-9]{3})?(?:-[A-Za-z0-9]{5,8}|-[0-9][A-Za-z0-9]{3})*$"
 )]
 
 
-class Generation(GeneratedText):
+class StoredGeneration(GeneratedText):
     question: str = Field(min_length=1, max_length=300)
     language: LanguageTag
+    ideas: list[StoredIdea] = Field(min_length=2, max_length=2)
+
+
+class Generation(StoredGeneration):
     ideas: list[Idea] = Field(min_length=2, max_length=2)
 
 
@@ -70,7 +90,7 @@ class QuestionRejected(ValueError):
         super().__init__(self.rule.value)
 
 
-def ranges(segments, generated: Generation, previous=None):
+def ranges(segments, generated: StoredGeneration, previous=None):
     """Validate both ideas together, including hints leaking the other idea."""
     if previous and tokens(previous) == tokens(generated.question):
         raise QuestionRejected(QuestionRule.QUESTION)
@@ -94,7 +114,12 @@ def ranges(segments, generated: Generation, previous=None):
         forbidden.add(words)
         forbidden.update(words[i:i+8] for i in range(len(words)-7))
         forbidden.update(w for w in map(tokens, parts) if len(w) >= 4)
-    for field in [generated.question, *(x for i in generated.ideas for x in (i.label, i.hint))]:
+    fields = [generated.question]
+    for idea in generated.ideas:
+        fields.extend((idea.label, idea.hint))
+        if idea.hint_hi is not None:
+            fields.append(idea.hint_hi)
+    for field in fields:
         words = tokens(field)
         for length in {len(f) for f in forbidden}:
             if any(words[i:i+length] in forbidden for i in range(len(words)-length+1)):
@@ -151,7 +176,7 @@ def _practice_ideas(segments, *, skip_headings):
             continue
         label = "the first point" if not ideas else "the second point"
         ideas.append(Idea(criterion=criterion, first_segment=start+1, last_segment=index+1,
-                          hint=f"Think back to {label} on the page.", label=label))
+                          hint_hi=FALLBACK_HI, hint=f"Think back to {label} on the page.", label=label))
         start = index+1
         if len(ideas) == 2:
             break

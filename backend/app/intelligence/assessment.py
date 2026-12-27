@@ -1,5 +1,21 @@
-"""Turn validated judgments into safe English feedback before evidence and scheduling."""
+"""Turn validated judgments into safe localized feedback before evidence and scheduling."""
 from ..schemas.assessment import IDEA_ORDER, Assessment, ChapterAnswer, ChapterReply, IdeaMessage, ModelReply
+from .generation import FALLBACK_HI, tokens
+
+_HI = {
+    "covered": "आपने यह बात सही बताई।",
+    "missing": "यह बात आपके जवाब में नहीं है।",
+    "contradicted": "यह बात आपके पेज से मेल नहीं खाती।",
+    "uncertain": "यह बात साफ़ नहीं है।",
+}
+_HINTS_HI = {
+    "storage": "बीज रखे रहने के दौरान उनमें क्या बदलाव आ सकता है?",
+    "germination": "कर्मचारियों को कैसे पता चलता है कि रखे हुए बीज अभी भी काम के हैं?",
+}
+_CLARIFY = {
+    "en": "Can you explain the unclear part in different words?",
+    "hi": "क्या आप इस हिस्से को दूसरे शब्दों में समझा सकते हैं?",
+}
 
 _MESSAGES = {
     "storage": {
@@ -21,23 +37,25 @@ _HINTS = {
 }
 
 
-def assess(reply: ModelReply) -> Assessment:
+def assess(reply: ModelReply, language: str = "en") -> Assessment:
     statuses = {item.idea_id: item.status for item in reply.ideas}
     ideas = tuple(
-        IdeaMessage(idea_id=key, status=statuses[key], message=_MESSAGES[key][statuses[key]])
+        IdeaMessage(idea_id=key, status=statuses[key],
+                    message=(_HI if language == "hi" else _MESSAGES[key])[statuses[key]])
         for key in IDEA_ORDER
     )
     if "uncertain" in statuses.values():
         result = "uncertain"
-        hint = "Can you explain the unclear part in different words?"
+        hint = _CLARIFY[language]
     elif all(status == "covered" for status in statuses.values()):
         result = "complete"
         hint = None
     else:
         result = "partial"
-        hint = next(_HINTS[key] for key in IDEA_ORDER if statuses[key] != "covered")
+        hints = _HINTS_HI if language == "hi" else _HINTS
+        hint = next(hints[key] for key in IDEA_ORDER if statuses[key] != "covered")
     return Assessment(
-        language="en", result=result, ideas=ideas, hint=hint, retry_allowed=result != "complete"
+        language=language, result=result, ideas=ideas, hint=hint, retry_allowed=result != "complete"
     )
 
 
@@ -46,11 +64,12 @@ def assess_chapter(submission: ChapterAnswer, reply: ChapterReply) -> Assessment
     statuses = {item.idea_id: item.status for item in reply.ideas}
     if len(statuses) != 2 or set(statuses) != {i.idea_id for i in submission.ideas}:
         raise ValueError("Unexpected judgments")
+    language = submission.feedback_language
     messages = []
     hint = None
     for idea in submission.ideas:
         status = statuses[idea.idea_id]
-        message = {
+        message = _HI[status] if language == "hi" else {
             "covered": f"You explained {idea.label}.",
             "missing": "This idea is missing.",
             "contradicted": "This part doesn't match your page.",
@@ -58,18 +77,16 @@ def assess_chapter(submission: ChapterAnswer, reply: ChapterReply) -> Assessment
         }[status]
         messages.append(IdeaMessage(idea_id=idea.idea_id, status=status, message=message))
         if status != "covered" and hint is None:
-            hint = idea.hint
+            hint = (idea.hint_hi or FALLBACK_HI) if language == "hi" else idea.hint
     result = "partial" if hint else "complete"
     if "uncertain" in statuses.values():
         result = "uncertain"
-        hint = "Can you explain the unclear part in different words?"
-    return Assessment(language="en", result=result, ideas=tuple(messages), hint=hint, retry_allowed=bool(hint))
+        hint = _CLARIFY[language]
+    return Assessment(language=language, result=result, ideas=tuple(messages), hint=hint, retry_allowed=bool(hint))
 
 
 async def practice_check(submission: ChapterAnswer, seconds: float) -> ChapterReply:
     """Practice only. Word overlap cannot establish semantic correctness."""
-    from .generation import tokens
-
     words = set(tokens(submission.answer))
     ideas = []
     for idea in submission.ideas:

@@ -6,11 +6,11 @@ SEGMENTS = ("Dr. ", "Verghese Kurien led the White Revolution. ", "Farmers gaine
 
 
 def make(question="What did Dr. Kurien achieve?", **changes):
-    first = dict(criterion="leadership", label="leadership", hint="Who was involved?",
+    first = dict(criterion="leadership", label="leadership", hint="Who was involved?", hint_hi="कौन शामिल था?",
                  first_segment=1, last_segment=2)
     first.update(changes)
     return Generation(question=question, language="en", ideas=[
-        first, dict(criterion="change", label="change", hint="What changed?", first_segment=3, last_segment=3)
+        first, dict(criterion="change", label="change", hint="What changed?", hint_hi="क्या बदला?", first_segment=3, last_segment=3)
     ])
 
 
@@ -24,6 +24,7 @@ def test_short_fragments_are_allowed_and_exact_source_is_preserved():
 @pytest.mark.parametrize("change", [
     {"first_segment":True}, {"last_segment":0}, {"last_segment":3}, {"last_segment":1},
     {"criterion":"Change!"}, {"label":"Farmers gained stronger cooperatives?"},
+    {"hint_hi": "सोचिए Farmers gained stronger cooperatives."},
     {"hint":"Verghese Kurien led the White Revolution?"},
     {"question":"How did FARMERS gained stronger cooperatives?"},
     {"question":"  "}, {"label":"invalid\nword"}, {"extra":"unknown"}, {"hint":"x"*161},

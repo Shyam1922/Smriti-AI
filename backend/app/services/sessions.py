@@ -10,7 +10,7 @@ from ..schemas.records import ChapterConsent, Consent, SessionInfo
 from .chapter_state import bind, bound_action, finish, permissions
 from .store import SESSION_LIFE, Context, Store, Visit, from_micros
 
-FEEDBACK_LANGUAGES = ("en",)
+FEEDBACK_LANGUAGES = ("en", "hi")
 # Seconds for a whole request, set by the longest step, checking an answer.
 _REQUEST_BUDGET = 20
 
