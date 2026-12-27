@@ -14,11 +14,10 @@ type YourDataProps = ForPractice & {
   /** Left out until the student has been asked for permission. */
   onPermission?: (() => void) | undefined
   onDelete: () => void
-  onBack: () => void
 }
 
 /** Says what Smriti keeps and for how long. */
-export function YourData({ practice, onPermission, onDelete, onBack }: YourDataProps) {
+export function YourData({ practice, onPermission, onDelete }: YourDataProps) {
   return (
     <div className="flex flex-col gap-6">
       <h2 tabIndex={-1} className={title}>
@@ -31,9 +30,6 @@ export function YourData({ practice, onPermission, onDelete, onBack }: YourDataP
       <div className="flex flex-col gap-3">
         <button type="button" onClick={onDelete} className={otherButton}>
           Delete my data
-        </button>
-        <button type="button" onClick={onBack} className={mainButton}>
-          Go back
         </button>
         {onPermission && (
           <button type="button" onClick={onPermission} className="min-h-12 cursor-pointer self-start underline">

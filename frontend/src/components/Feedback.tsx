@@ -20,11 +20,17 @@ type FeedbackProps = {
   question: string
   questionLanguage: string
   answer: string
+  /** True when the answer came from a recording, which can hold misheard words. */
+  wasSpoken?: boolean
   page: number
   pageText: string
   pageLanguage: string
   feedback: FeedbackResult
   onTryAgain: () => void
+  /** Opens the same answer again, to change its words. */
+  onFix: () => void
+  /** Left out where no later page can have a question. */
+  onNext?: (() => void) | undefined
   onShowInBook: () => void
   /** Left out where the feedback can't be read aloud. */
   listening?: Listening | undefined
@@ -33,6 +39,7 @@ type FeedbackProps = {
 }
 
 const button = 'min-h-12 cursor-pointer rounded-full px-6'
+const link = 'min-h-12 cursor-pointer self-start underline'
 const mainButton = `${button} bg-bottle text-white`
 const otherButton = `${button} border-bottle border-2`
 
@@ -78,11 +85,14 @@ export function Feedback({
   question,
   questionLanguage,
   answer,
+  wasSpoken = false,
   page,
   pageText,
   pageLanguage,
   feedback,
   onTryAgain,
+  onFix,
+  onNext,
   onShowInBook,
   listening,
   status,
@@ -98,8 +108,13 @@ export function Feedback({
         <p lang={questionLanguage} className="mt-3">
           {question}
         </p>
-        <p className="text-soft mt-3">Your answer</p>
+        <p className="text-soft mt-3">{wasSpoken ? 'We heard' : 'Your answer'}</p>
         <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
+        {retry_allowed && (
+          <button type="button" onClick={onFix} className={link}>
+            {wasSpoken ? 'Fix the words' : 'Change my answer'}
+          </button>
+        )}
       </div>
 
       <Passage page={page} text={pageText} language={pageLanguage} ideas={ideas} />
@@ -131,16 +146,21 @@ export function Feedback({
       <div className="flex flex-col gap-3">
         {listening && <Listen {...listening} />}
         {status}
-        {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
         {retry_allowed && (
           <button type="button" onClick={onTryAgain} className={mainButton}>
             Try again
           </button>
         )}
-        {/* After the last answer, reading on is the main thing left to do. */}
-        <button type="button" onClick={onShowInBook} className={retry_allowed ? otherButton : mainButton}>
+        {onNext && (
+          <button type="button" onClick={onNext} className={retry_allowed ? otherButton : mainButton}>
+            Next question
+          </button>
+        )}
+        {/* After the last question, reading is the main thing left to do. */}
+        <button type="button" onClick={onShowInBook} className={retry_allowed || onNext ? link : mainButton}>
           {retry_allowed ? 'Show in book' : 'Back to the book'}
         </button>
+        {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
       </div>
     </div>
   )

@@ -18,6 +18,13 @@ export const findQuestion = (library: Library, bookId: string, page: number) =>
 export const mustStayHidden = (library: Library, bookId: string, page: number) =>
   findQuestion(library, bookId, page)?.source_viewed === false
 
+/** Whether there is nothing to go on with yet: only the sample, and it hasn't been used. */
+export const isFirstVisit = ({ library: { books }, reviews, nextReview }: Shelf) =>
+  books.length === 1 &&
+  reviews.length === 0 &&
+  nextReview === null &&
+  books.every(({ kind, bookmark, open_challenges }) => kind === 'sample' && !bookmark && open_challenges.length === 0)
+
 export type Task = { book: Book; page: number } & (
   | { kind: 'review'; question: null }
   | { kind: 'question'; question: OpenChallenge }

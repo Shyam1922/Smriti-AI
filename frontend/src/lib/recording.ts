@@ -1,7 +1,9 @@
 import { SAMPLE_RATE, wavBytes } from './wav'
 
 /** Sarvam listens to at most 30 seconds at a time. */
-export const MAX_SECONDS = 30
+export const PIECE_SECONDS = 30
+/** A forgotten microphone turns itself off after this long. */
+export const LONGEST_SECONDS = 10 * 60
 /** Quieter than this all the way through is a muted microphone, not a voice. */
 const SILENCE = 0.01
 
@@ -45,7 +47,12 @@ export async function startRecording(): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((cause: unknown) => {
     throw microphoneError(cause)
   })
-  const release = () => stream.getTracks().forEach((track) => track.stop())
+  // A phone that locks its screen stops recording. Some browsers can't prevent that.
+  const awake = navigator.wakeLock?.request('screen').catch(() => null)
+  const release = () => {
+    stream.getTracks().forEach((track) => track.stop())
+    void awake?.then((lock) => lock?.release())
+  }
 
   try {
     const recorder = new MediaRecorder(stream)
@@ -77,8 +84,8 @@ export async function startRecording(): Promise<Recording> {
   }
 }
 
-/** Browsers record in different formats, so every recording becomes the same small WAV file. */
-export async function toWav(recorded: Blob) {
+/** The sound as one channel of samples. */
+async function decode(recorded: Blob) {
   let sound: AudioBuffer
   try {
     // Decoding also changes the sound to the sample rate given here.
@@ -87,15 +94,45 @@ export async function toWav(recorded: Blob) {
   } catch {
     throw new RecordingError('failed')
   }
-
-  const channels = Array.from({ length: sound.numberOfChannels }, (_, index) => sound.getChannelData(index))
-  const samples = new Float32Array(Math.min(sound.length, MAX_SECONDS * SAMPLE_RATE))
-  let loudest = 0
-  for (let index = 0; index < samples.length; index += 1) {
-    const sample = channels.reduce((sum, channel) => sum + (channel[index] ?? 0), 0) / channels.length
-    samples[index] = sample
-    loudest = Math.max(loudest, Math.abs(sample))
+  const samples = new Float32Array(sound.length)
+  for (let number = 0; number < sound.numberOfChannels; number += 1) {
+    sound.getChannelData(number).forEach((sample, index) => {
+      samples[index] = (samples[index] ?? 0) + sample / sound.numberOfChannels
+    })
   }
-  if (loudest < SILENCE) throw new RecordingError('silence')
-  return new Blob([wavBytes(samples)], { type: 'audio/wav' })
+  return samples
+}
+
+/** The quietest moment between these two positions, which is most likely a pause between words. */
+function findPause(samples: Float32Array, from: number, to: number) {
+  const step = SAMPLE_RATE / 10
+  let pause = to
+  let quietest = Infinity
+  for (let start = from; start + step <= to; start += step) {
+    const loudness = samples.subarray(start, start + step).reduce((sum, sample) => sum + Math.abs(sample), 0)
+    if (loudness < quietest) {
+      quietest = loudness
+      pause = start + step / 2
+    }
+  }
+  return pause
+}
+
+const isSilent = (samples: Float32Array) => samples.every((sample) => Math.abs(sample) < SILENCE)
+
+/** Browsers record in different formats, so every recording becomes small WAV files.
+ *  A long one is cut at pauses, and its silent parts are left out. */
+export async function toPieces(recorded: Blob) {
+  const samples = await decode(recorded)
+  const pieces: Blob[] = []
+  let start = 0
+  while (start < samples.length) {
+    const longest = start + PIECE_SECONDS * SAMPLE_RATE
+    const end = longest >= samples.length ? samples.length : findPause(samples, longest - 10 * SAMPLE_RATE, longest)
+    const piece = samples.subarray(start, end)
+    if (!isSilent(piece)) pieces.push(new Blob([wavBytes(piece)], { type: 'audio/wav' }))
+    start = end
+  }
+  if (pieces.length === 0) throw new RecordingError('silence')
+  return pieces
 }

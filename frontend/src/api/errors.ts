@@ -50,6 +50,14 @@ export const recordingWording: Wording = {
   request_conflict: 'We couldn’t get the words from that recording. Record again, or type your answer.',
 }
 
+const ONLY_PART =
+  'Smriti wrote down only part of what you said. The words are in the box, with … where some are missing. Fix them, then press Check answer.'
+/** For a long recording whose last parts can't be sent today. */
+export const partWording: Wording = {
+  rate_limited: `Smriti has reached its limit for now. ${ONLY_PART}`,
+  unavailable: ONLY_PART,
+}
+
 export const listeningWording: Wording = {
   unavailable: `${NO_VOICE} You can still read your feedback here.`,
   in_progress: 'The sound isn’t ready yet.',
@@ -63,7 +71,7 @@ export const questionWording: Wording = {
 export const bookWording: Wording = {
   in_progress: 'Your book is still being added. Wait a moment, then try again.',
   // It was added by an earlier press, and then deleted.
-  request_conflict: 'That book was added and then deleted. Press Add book to add it again.',
+  request_conflict: 'That book was added and then deleted. Press the button again to add it.',
 }
 
 export class ApiError extends Error {

@@ -156,7 +156,7 @@ def test_the_approved_refusals(real):
     assert first.json()["attempt_id"] == real.ids["a1"] and real.count("attempts") == 1
     assert refused(send({"answer": "Changed answer"}, "r1"), (409, "request_conflict"))
     assert refused(send({"feedback_language": "fr"}), (422, "invalid_input"))
-    assert refused(send({"answer": "a" * 2001}), (422, "invalid_input"))
+    assert refused(send({"answer": "a" * 10_001}), (422, "invalid_input"))
     question = {"book_id": "seed", "page": 2, "review_of": real.ids["q1"]}
     assert refused(real.send("POST", "/challenges", question, "early"), (409, "review_not_due"))
     assert refused(real.send("POST", "/challenges", {**question, "page": 1}, "none"), (404, "not_found"))

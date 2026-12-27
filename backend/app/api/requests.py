@@ -13,8 +13,8 @@ from ..core.errors import ServiceError
 from .services import AudioOutput, Context, Services
 
 COOKIE = "smriti_session"
-# Far more than 2,000 characters need, even when each one is written as an escape.
-MAX_BODY_BYTES = 64 * 1024
+# 10,000 characters fit, even when each one is an emoji written as an escape (12 bytes).
+MAX_BODY_BYTES = 128 * 1024
 # A whole book. Even with 4 bytes for each character, 600,000 of them fit.
 MAX_CHAPTER_BYTES = 4 * 1024 * 1024
 _ACTIVITY_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -91,7 +91,7 @@ class SourceViewInput(Input):
 class AttemptInput(Input):
     challenge_id: str
     client_request_id: str
-    answer: str = Field(max_length=2000)
+    answer: str = Field(max_length=10_000)
     source_viewed: bool
     feedback_language: str
 

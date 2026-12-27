@@ -1,19 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
-import { MAX_SECONDS, RecordingError, startRecording, toWav, type Recording } from '../lib/recording'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { LONGEST_SECONDS, RecordingError, startRecording, toPieces, type Recording } from '../lib/recording'
 import { WarningIcon } from './Status'
 
 export type Voice = {
   /** False until the student allows it. Pressing the button then asks first. */
   allowed: boolean
   onAsk: () => void
-  /** Gets each finished recording as a WAV file. */
-  onRecorded: (sound: Blob) => void
+  /** The student starts speaking, so an earlier recording or problem no longer matters. */
+  onStart: () => void
+  /** Gets each finished recording as WAV files of at most 30 seconds. */
+  onRecorded: (pieces: Blob[]) => void
   /** Sends the last recording again after a passing problem, or null. */
   onSendAgain: (() => void) | null
   /** True while the app is waiting for the server. */
   waiting: boolean
-  /** True when the words were just added to the answer. */
-  added: boolean
+  /** What happens with the recording after Stop. */
+  status?: ReactNode
 }
 
 type VoiceAnswerProps = Voice & {
@@ -25,14 +27,17 @@ type Stage = 'idle' | 'starting' | 'recording' | 'preparing'
 
 const otherButton = 'border-bottle min-h-12 cursor-pointer rounded-full border-2 px-6'
 
-/** Records with one press to start and one to stop. Typing always stays possible. */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+/** Records with one press to start and one to stop, which also sends the answer. Writing always stays possible. */
 export function VoiceAnswer({
   allowed,
   onAsk,
+  onStart,
   onRecorded,
   onSendAgain,
   waiting,
-  added,
+  status,
   onBusyChange,
 }: VoiceAnswerProps) {
   const [stage, setStage] = useState<Stage>('idle')
@@ -40,6 +45,12 @@ export function VoiceAnswer({
   const [problem, setProblem] = useState('')
   const recording = useRef<Recording | null>(null)
   const isOpen = useRef(false)
+  /** The student may write while speaking, so the words must reach the answer as it is at the end. */
+  const finish = useRef(onRecorded)
+
+  useEffect(() => {
+    finish.current = onRecorded
+  })
 
   // Leaving this screen turns the microphone off and throws the recording away.
   useEffect(() => {
@@ -55,8 +66,8 @@ export function VoiceAnswer({
     const started = Date.now()
     const timer = setInterval(() => {
       const passed = Math.floor((Date.now() - started) / 1000)
-      setSeconds(Math.min(passed, MAX_SECONDS))
-      if (passed >= MAX_SECONDS) recording.current?.stop()
+      setSeconds(passed)
+      if (passed >= LONGEST_SECONDS) recording.current?.stop()
     }, 250)
     return () => clearInterval(timer)
   }, [stage])
@@ -67,9 +78,11 @@ export function VoiceAnswer({
   }
 
   const record = async () => {
+    onStart()
     setProblem('')
     setSeconds(0)
     go('starting')
+    let pieces: Blob[] = []
     try {
       const current = await startRecording()
       if (!isOpen.current) return current.cancel()
@@ -77,14 +90,15 @@ export function VoiceAnswer({
       go('recording')
       const recorded = await current.finished
       go('preparing')
-      const sound = await toWav(recorded)
-      if (isOpen.current) onRecorded(sound)
+      pieces = await toPieces(recorded)
     } catch (cause) {
       if (!(cause instanceof RecordingError)) throw cause
       setProblem(cause.message)
     }
     recording.current = null
+    if (!isOpen.current) return
     go('idle')
+    if (pieces.length > 0) finish.current(pieces)
   }
 
   const press = () => {
@@ -97,10 +111,10 @@ export function VoiceAnswer({
   let message = ''
   if (stage === 'starting') message = 'Waiting for your microphone…'
   else if (stage === 'recording') message = 'Recording. Press Stop when you finish.'
-  else if (added && !waiting && !problem) message = 'Your words are in the box. Fix any mistakes, then check your answer.'
+  else if (stage === 'preparing') message = 'Writing down what you said…'
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {/* One button for both, so the keyboard focus stays where the student needs it next. */}
       <button
         type="button"
@@ -125,21 +139,21 @@ export function VoiceAnswer({
         {stage === 'recording' ? 'Stop' : 'Answer by voice'}
       </button>
 
-      {/* The seconds are only for the eyes. Read out, they would talk over the student. */}
-      {stage === 'recording' ? (
-        <p aria-hidden="true">
-          {seconds} of {MAX_SECONDS} seconds
-        </p>
-      ) : (
-        <p className="text-soft">Speak for up to {MAX_SECONDS} seconds. You can fix the text before you check it.</p>
+      {stage === 'idle' && (
+        <p className="text-soft">Speak as long as you like. Smriti checks it when you stop.</p>
       )}
-      <output className="block font-medium empty:hidden">{message}</output>
+      <div className="flex gap-2 font-medium empty:hidden">
+        <output className="empty:hidden">{message}</output>
+        {/* The time is only for the eyes. Read out, it would talk over the student. */}
+        {stage === 'recording' && <span aria-hidden="true">{clock(seconds)}</span>}
+      </div>
       {problem && (
         <p role="alert" className="flex gap-2 font-medium">
           <WarningIcon />
           {problem}
         </p>
       )}
+      {stage === 'idle' && status}
       {onSendAgain && stage === 'idle' && (
         <button type="button" onClick={onSendAgain} className={otherButton}>
           Send the recording again

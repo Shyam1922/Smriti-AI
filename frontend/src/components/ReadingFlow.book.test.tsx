@@ -17,7 +17,7 @@ describe('opening the book for a question', () => {
     await press('Show in book')
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
 
-    await press('Hide the page and answer')
+    await press('Ask me about this page')
     await heading(QUESTION)
     expect(answerBox()).toHaveValue('Cold')
     expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
@@ -28,7 +28,7 @@ describe('opening the book for a question', () => {
     await screen.findByText(PAGE_TWO)
     expect(server.sentTo(MARKER)).toHaveLength(1)
 
-    await press('Hide the page and answer')
+    await press('Ask me about this page')
     await heading(QUESTION)
     if (checkFirst) await press('Check answer')
     else await checkAndAllow()

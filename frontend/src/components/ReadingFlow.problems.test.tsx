@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, openFlow, PAGE_TWO, QUESTION, TITLE } from '../test-flow'
+import { answerBox, ATTEMPTS, button, heading, openFlow, openReader, PAGE_TWO, WELCOME } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -13,36 +13,47 @@ describe('when something goes wrong', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side')
 
     await press('Try again')
-    expect(await heading(TITLE)).toHaveFocus()
+    expect(await heading(WELCOME)).toHaveFocus()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  test.each([
-    ['Next page', 'GET /books/seed/pages/2', 'Page 2 of 2'],
-    ['Save my place', 'PUT /bookmarks/seed', 'Your place is saved on page 1.'],
-  ])('%s says so, changes nothing, and works on the next press with the same ID', async (name, route, done) => {
-    const { press, server } = openFlow()
-    await heading(TITLE)
-    server.refuseOnce(route, 'unavailable')
-    await press(name)
-
+  test('a page that cannot be opened changes nothing, and works on the next press with the same ID', async () => {
+    const { press, server } = await openReader()
+    server.refuseOnce('GET /books/seed/pages/2', 'unavailable')
+    await press('Next page')
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
-    expect(screen.queryByText(done)).not.toBeInTheDocument()
 
-    await press(name)
-    expect(await screen.findByText(done)).toBeInTheDocument()
+    await press('Next page')
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    const [first, second] = server.sentTo(route)
+    const [first, second] = server.sentTo('GET /books/seed/pages/2')
     expect(second?.id).toBe(first?.id)
   })
 
+  test('a place that cannot be saved keeps the old one, and works on the next press with the same ID', async () => {
+    const { press, server } = await openReader()
+    await press('Next page')
+    await screen.findByText('Page 2 of 2')
+    server.refuseOnce('PUT /bookmarks/seed', 'unavailable')
+    await press('Save my place')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Your place is saved on page 1.')).toBeInTheDocument()
+
+    await press('Save my place')
+    expect(await screen.findByText('Your place is saved on page 2.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const [first, second] = server.sentTo('PUT /bookmarks/seed').slice(-2)
+    expect(second?.id).toBe(first?.id)
+    expect(first?.id).not.toBeNull()
+  })
+
   test('if the question cannot be fetched, the page stays readable', async () => {
-    const { press, server } = openFlow()
+    const { press, server } = await openReader()
     await press('Next page')
     await screen.findByText(PAGE_TWO)
     server.refuseOnce('POST /challenges', 'unavailable')
-    await press('Hide the page and answer')
+    await press('Ask me about this page')
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText(PAGE_TWO)).toBeInTheDocument()
@@ -62,12 +73,10 @@ describe('when something goes wrong', () => {
     // The old session is gone from the server too.
     await fetch('/api/v1/sessions/current', { method: 'DELETE' })
     await press('Start a new session')
-    expect(await heading(TITLE)).toHaveFocus()
+    expect(await heading(WELCOME)).toHaveFocus()
     expect(attempts()).toHaveLength(1)
 
-    await press('Next page')
-    await press('Hide the page and answer')
-    await heading(QUESTION)
+    await startQuestion()
     expect(answerBox()).toHaveValue('')
     await press('Check answer')
     expect(screen.getByText(/Write what you remember first/)).toBeInTheDocument()

@@ -27,6 +27,8 @@ function sample(second: IdeaStatus, changes: Partial<FeedbackResult> = {}): Feed
 function show(feedback: FeedbackResult, more: Partial<ComponentProps<typeof Feedback>> = {}) {
   const onTryAgain = vi.fn<() => void>()
   const onShowInBook = vi.fn<() => void>()
+  const onFix = vi.fn<() => void>()
+  const onNext = vi.fn<() => void>()
   const view = render(
     <Feedback
       question="Why do seed banks test seeds?"
@@ -37,11 +39,13 @@ function show(feedback: FeedbackResult, more: Partial<ComponentProps<typeof Feed
       pageLanguage="en"
       feedback={feedback}
       onTryAgain={onTryAgain}
+      onFix={onFix}
+      onNext={onNext}
       onShowInBook={onShowInBook}
       {...more}
     />,
   )
-  return { ...view, onTryAgain, onShowInBook }
+  return { ...view, onTryAgain, onFix, onNext, onShowInBook }
 }
 
 test.each<[IdeaStatus, string, string]>([
@@ -66,14 +70,31 @@ test('the hint appears without the missing words from the book', () => {
 
 test('each button does its own job', async () => {
   const user = userEvent.setup()
-  const { onTryAgain, onShowInBook } = show(sample('missing'))
+  const { onTryAgain, onFix, onNext, onShowInBook } = show(sample('missing'))
+  const presses = [
+    ['Change my answer', onFix],
+    ['Try again', onTryAgain],
+    ['Next question', onNext],
+    ['Show in book', onShowInBook],
+  ] as const
 
-  await user.click(screen.getByRole('button', { name: 'Try again' }))
-  expect(onTryAgain).toHaveBeenCalledOnce()
-  expect(onShowInBook).not.toHaveBeenCalled()
+  for (const [index, [name, action]] of presses.entries()) {
+    await user.click(screen.getByRole('button', { name }))
+    expect(action).toHaveBeenCalledOnce()
+    expect(presses.filter(([, other]) => other.mock.calls.length > 0)).toHaveLength(index + 1)
+  }
+})
 
-  await user.click(screen.getByRole('button', { name: 'Show in book' }))
-  expect(onShowInBook).toHaveBeenCalledOnce()
+test('a spoken answer says what was heard, because a word can be wrong', () => {
+  show(sample('missing'), { wasSpoken: true })
+  expect(screen.getByText('We heard')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Fix the words' })).toBeInTheDocument()
+  expect(screen.queryByText('Your answer')).not.toBeInTheDocument()
+})
+
+test('without another question, none is offered', () => {
+  show(sample('missing'), { onNext: undefined })
+  expect(screen.queryByRole('button', { name: 'Next question' })).not.toBeInTheDocument()
 })
 
 test('waiting and problems are shown between listening and the next steps, not below every button', () => {
@@ -82,7 +103,7 @@ test('waiting and problems are shown between listening and the next steps, not b
     status: <p>Getting the sound…</p>,
   })
 
-  const inOrder = ['Listen to the feedback', 'Getting the sound…', 'Try again', 'Show in book']
+  const inOrder = ['Listen to the feedback', 'Getting the sound…', 'Try again', 'Next question', 'Show in book']
   const shown = screen.getAllByText((text) => inOrder.includes(text)).map((element) => element.textContent)
   expect(shown).toEqual(inOrder)
 })
@@ -93,6 +114,7 @@ test('a complete answer has no hint and no retry, and leads back to the book', a
   expect(screen.queryByText('Hint')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Show in book' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Change my answer' })).not.toBeInTheDocument()
   await userEvent.setup().click(screen.getByRole('button', { name: 'Back to the book' }))
   expect(onShowInBook).toHaveBeenCalledOnce()
 })

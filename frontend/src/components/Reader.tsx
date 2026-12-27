@@ -93,7 +93,7 @@ export function Reader({
       <div className="flex flex-col gap-3">
         {recall_available && (
           <button type="button" onClick={onAnswer} className={mainButton}>
-            Hide the page and answer
+            Ask me about this page
           </button>
         )}
         {!recall_available && noQuestionNote && <p className="text-soft">{noQuestionNote}</p>}

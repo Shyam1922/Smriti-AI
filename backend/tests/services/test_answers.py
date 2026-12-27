@@ -155,7 +155,7 @@ class TestSameAnswerAgain:
 
 
 class TestRefused:
-    @pytest.mark.parametrize("text", ["", " \n\u2003", "a" * 2001, "🌱" * 2001])
+    @pytest.mark.parametrize("text", ["", " \n\u2003", "a" * 10_001, "🌱" * 10_001])
     async def test_an_answer_with_a_wrong_length(self, world, student, question, text):
         with refuses("invalid_input"):
             await student.answer(question, text=text)

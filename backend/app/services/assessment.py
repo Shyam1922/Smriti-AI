@@ -86,7 +86,7 @@ class AssessmentService:
         source_viewed: bool,
         feedback_language: str,
     ) -> Feedback:
-        if client_request_id != ctx.activity_id or not answer.strip() or len(answer) > 2000:
+        if client_request_id != ctx.activity_id or not answer.strip() or len(answer) > 10_000:
             raise ServiceError("invalid_input")
         sent = (challenge_id, answer, source_viewed, feedback_language)
         claim = secrets.token_urlsafe(16)

@@ -37,9 +37,10 @@ function show(books: LibraryEntry[], reviews: DueReview[] = [], nextReview: stri
   const onRead = vi.fn<(bookId: string, page: number) => void>()
   const onDelete = vi.fn<(book: Book) => void>()
   const onAdd = vi.fn<() => void>()
+  const onTry = vi.fn<(book: Book) => void>()
   const library = { books, chapter_processing: null, replaceable_ids: [] }
-  render(<Home shelf={{ library, reviews, nextReview }} greeting {...{ onAnswer, onRead, onDelete, onAdd }} />)
-  return { user: userEvent.setup(), onAnswer, onRead, onDelete, onAdd }
+  render(<Home shelf={{ library, reviews, nextReview }} greeting {...{ onAnswer, onRead, onTry, onDelete, onAdd }} />)
+  return { user: userEvent.setup(), onAnswer, onRead, onTry, onDelete, onAdd }
 }
 
 const buttons = () => screen.getAllByRole('button').map(({ textContent }) => textContent)
@@ -50,7 +51,8 @@ const bookCard = (title: string) => {
 }
 
 test.each<[string, LibraryEntry[], DueReview[], string[]]>([
-  ['only books', [seed], [], ['Read', 'Add a book']],
+  ['a first visit', [seed], [], ['Add a book', 'Try it']],
+  ['only books', [winds, seed], [], ['Read', 'Delete', 'Read', 'Add a book']],
   ['a saved place', [saved(seed, 2)], [], ['Read from page 2', 'Add a book']],
   ['an open question', [{ ...seed, open_challenges: [open('seed', 2)] }], [], ['Continue the question', 'Read', 'Add a book']],
   [
@@ -81,6 +83,23 @@ test.each<[string, LibraryEntry[], DueReview[], string[]]>([
 ])('%s: the right buttons, most useful first', (_name, books, reviews, expected) => {
   show(books, reviews)
   expect(buttons()).toEqual(expected)
+})
+
+test('a first visit says what Smriti does, and the sample can be tried at once', async () => {
+  const { user, onTry, onAdd } = show([seed])
+  expect(screen.getByRole('heading', { name: 'Remember what you read' })).toBeInTheDocument()
+  expect(screen.getByText(/Smriti asks you about it, and you answer in your own words/)).toBeInTheDocument()
+  expect(screen.getByText('Sample · 2 pages')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Try it' }))
+  expect(onTry).toHaveBeenCalledExactlyOnceWith(seed.book)
+  await user.click(screen.getByRole('button', { name: 'Add a book' }))
+  expect(onAdd).toHaveBeenCalledOnce()
+})
+
+test('after the sample is finished, its next review is shown instead', () => {
+  show([seed], [], new Date(Date.now() + 24 * 60 * 60_000).toISOString())
+  expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+  expect(screen.getByText(/^Next review: tomorrow at/)).toBeInTheDocument()
 })
 
 test('each button acts on its own book and page', async () => {

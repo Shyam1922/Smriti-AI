@@ -170,7 +170,7 @@ class TestBody:
             ("/challenges", "review_of", [1, False, ["q1"]]),
             ("/challenges/q1/source-view", "source_viewed", [False, 1, "true", None]),
             ("/attempts", "source_viewed", ["false", 0, None]),
-            ("/attempts", "answer", ["", " \n\t\u00a0\u2003", None, 5, "a" * 2001, "🌱" * 2001]),
+            ("/attempts", "answer", ["", " \n\t\u00a0\u2003", None, 5, "a" * 10_001, "🌱" * 10_001]),
             ("/attempts", "client_request_id", [None, 1, "r2", "R1", " r1"]),
         ],
     )
@@ -184,14 +184,14 @@ class TestBody:
 
     def test_the_longest_answer_fits_even_when_escaped(self, site):
         site.start_question()
-        answer = "🌱" * 2000
+        answer = "🌱" * 10_000
         content = json.dumps({**example("partial-answer")["request"], "answer": answer}, ensure_ascii=True)
         headers = {"Content-Type": "application/json", "X-Activity-ID": "r1"}
         assert site.browser.post("/api/v1/attempts", content=content, headers=headers).status_code == 200
         assert site.services.calls[-1][3] == answer
 
     @pytest.mark.parametrize(
-        ("path", "code", "limit"), [("/attempts", "invalid_input", 64 * 1024), ("/books", "body_too_large", 4 * 1024 * 1024)]
+        ("path", "code", "limit"), [("/attempts", "invalid_input", 128 * 1024), ("/books", "body_too_large", 4 * 1024 * 1024)]
     )
     def test_a_huge_body_is_refused_without_reading_it_all(self, site, path, code, limit):
         site.start_question()

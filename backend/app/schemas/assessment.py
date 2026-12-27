@@ -13,7 +13,7 @@ class StrictRecord(BaseModel):
 
 
 class SeedAnswer(StrictRecord):
-    answer: str = Field(min_length=1, max_length=2000, repr=False)
+    answer: str = Field(min_length=1, max_length=10_000, repr=False)
     feedback_language: Literal["en"] = "en"
 
     @field_validator("answer")

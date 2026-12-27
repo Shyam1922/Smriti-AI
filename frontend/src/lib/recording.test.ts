@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { connectMicrophone } from '../test-microphone'
-import { MAX_SECONDS, startRecording, toWav } from './recording'
+import { PIECE_SECONDS, startRecording, toPieces } from './recording'
 import { SAMPLE_RATE, wavBytes } from './wav'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -29,15 +29,44 @@ test('every recording becomes one channel at the agreed rate', async () => {
     [1, 0, 0.5],
     [0, 0, -0.5],
   ])
-  const wav = await toWav(recorded)
-  expect(wav.type).toBe('audio/wav')
-  expect(await samplesOf(wav)).toEqual([16_384, 0, 0])
+  const pieces = await toPieces(recorded)
+  expect(pieces).toMatchObject([{ type: 'audio/wav' }])
+  expect(await samplesOf(pieces[0]!)).toEqual([16_384, 0, 0])
   expect(rates).toEqual([SAMPLE_RATE])
 })
 
-test('nothing longer than the limit is ever sent', async () => {
-  connectMicrophone([Array.from({ length: (MAX_SECONDS + 1) * SAMPLE_RATE }, () => 0.5)])
-  expect((await toWav(recorded)).size).toBe(44 + 30 * 32_000)
+/** A recording with one loudness for each part, given in seconds. */
+const speak = (...parts: [seconds: number, loudness: number][]) =>
+  connectMicrophone([parts.flatMap(([seconds, loudness]) => Array.from({ length: seconds * SAMPLE_RATE }, () => loudness))])
+const secondsOf = (pieces: Blob[]) => pieces.map(({ size }) => (size - 44) / (SAMPLE_RATE * 2))
+
+test('a recording of 30 seconds stays in one piece', async () => {
+  speak([PIECE_SECONDS, 0.5])
+  expect(secondsOf(await toPieces(recorded))).toEqual([30])
+})
+
+test('a longer one is cut where the student pauses, and nothing in between is lost', async () => {
+  speak([24, 0.5], [1, 0.02], [27, 0.5], [1, 0.02], [10, 0.5])
+  const seconds = secondsOf(await toPieces(recorded))
+  expect(seconds).toHaveLength(3)
+  // The pauses are from 24 to 25 and from 52 to 53 seconds.
+  const cuts = [seconds[0]!, seconds[0]! + seconds[1]!]
+  expect(cuts.map(Math.floor)).toEqual([24, 52])
+  expect(seconds.reduce((sum, one) => sum + one)).toBeCloseTo(63)
+})
+
+test('no piece is too long when the student never pauses', async () => {
+  speak([95, 0.5])
+  const seconds = secondsOf(await toPieces(recorded))
+  expect(Math.max(...seconds)).toBeLessThanOrEqual(PIECE_SECONDS)
+  expect(seconds.reduce((sum, one) => sum + one)).toBeCloseTo(95)
+})
+
+test('silent pieces of a long recording are left out, so they cost nothing', async () => {
+  speak([20, 0.5], [60, 0], [5, 0.5])
+  const seconds = secondsOf(await toPieces(recorded))
+  expect(seconds).toHaveLength(2)
+  expect(seconds.reduce((sum, one) => sum + one)).toBeLessThan(60)
 })
 
 test.each<[string, number[][], RegExp]>([
@@ -46,7 +75,7 @@ test.each<[string, number[][], RegExp]>([
   ['a recording that can’t be read', [], /didn’t work/],
 ])('%s is explained and not sent', async (_, channels, message) => {
   connectMicrophone(channels)
-  await expect(toWav(recorded)).rejects.toThrow(message)
+  await expect(toPieces(recorded)).rejects.toThrow(message)
 })
 
 test.each([
@@ -64,6 +93,28 @@ test('a browser without a microphone feature offers typing', async () => {
   connectMicrophone()
   vi.stubGlobal('MediaRecorder', undefined)
   await expect(startRecording()).rejects.toThrow(/can’t record here/)
+})
+
+test('the screen stays on while recording, where the browser can do that', async () => {
+  connectMicrophone()
+  const release = vi.fn<() => Promise<void>>(async () => undefined)
+  const request = vi.fn<(kind: string) => Promise<{ release: typeof release }>>(async () => ({ release }))
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+  try {
+    const { finished, stop } = await startRecording()
+    expect(request).toHaveBeenCalledExactlyOnceWith('screen')
+    expect(release).not.toHaveBeenCalled()
+    stop()
+    await finished
+    await vi.waitFor(() => expect(release).toHaveBeenCalledOnce())
+
+    request.mockRejectedValueOnce(new DOMException('low battery', 'NotAllowedError'))
+    const again = await startRecording()
+    again.stop()
+    expect((await again.finished).size).toBeGreaterThan(0)
+  } finally {
+    Reflect.deleteProperty(navigator, 'wakeLock')
+  }
 })
 
 test('the microphone is turned off after stopping, and when recording can’t start', async () => {

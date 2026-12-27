@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import type { Book, LibraryEntry } from '../api/types'
 import { reviewLabel } from '../lib/reviewTime'
-import { listTasks, mustStayHidden, type Shelf, type Task } from '../lib/shelf'
+import { isFirstVisit, listTasks, mustStayHidden, type Shelf, type Task } from '../lib/shelf'
 import { HiddenPageNote } from './HiddenPageNote'
 
 /** The same limit as on the server. */
@@ -14,6 +14,8 @@ type HomeProps = {
   /** Starts the review of a page, or continues its open question. */
   onAnswer: (bookId: string, page: number) => void
   onRead: (bookId: string, page: number) => void
+  /** Asks about the first page of the book that can have a question. */
+  onTry: (book: Book) => void
   onDelete: (book: Book) => void
   onAdd: () => void
   status?: ReactNode
@@ -23,8 +25,39 @@ const button = 'min-h-12 cursor-pointer rounded-full px-6'
 const mainButton = `${button} bg-bottle text-white`
 const otherButton = `${button} border-bottle border-2`
 
-/** What to go on with, then every book. It never shows any text from a book. */
-export function Home({ shelf, greeting, onAnswer, onRead, onDelete, onAdd, status }: HomeProps) {
+/** The first thing a new student sees. A returning one gets what to go on with, then every
+ *  book. It never shows any text from a book. */
+export function Home({ onTry, ...props }: HomeProps) {
+  const { shelf, onAdd, status } = props
+  if (!isFirstVisit(shelf)) return <Shelves {...props} />
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
+        <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
+          Remember what you read
+        </h2>
+        <p>Add a book. Smriti asks you about it, and you answer in your own words.</p>
+        <button type="button" onClick={onAdd} className={mainButton}>
+          Add a book
+        </button>
+      </div>
+      <div className="flex flex-col gap-3">
+        <h3 className="font-medium">Or try a sample</h3>
+        {shelf.library.books.map(({ book }) => (
+          <div key={book.book_id} className="border-edge flex flex-col gap-3 rounded-lg border p-4">
+            <BookTitle book={book} kind="sample" />
+            <button type="button" onClick={() => onTry(book)} className={otherButton}>
+              Try it
+            </button>
+          </div>
+        ))}
+        {status}
+      </div>
+    </div>
+  )
+}
+
+function Shelves({ shelf, greeting, onAnswer, onRead, onDelete, onAdd, status }: Omit<HomeProps, 'onTry'>) {
   const tasks = listTasks(shelf)
   const { books } = shelf.library
   const isFull = books.filter(({ kind }) => kind === 'private').length >= MOST_BOOKS
@@ -108,6 +141,19 @@ function TaskCard({ task: { kind, question, book, page }, isFirst, onAnswer }: T
   )
 }
 
+function BookTitle({ id, book, kind }: { id?: string; book: Book; kind: LibraryEntry['kind'] }) {
+  return (
+    <>
+      <p id={id} lang={book.language} className="font-book text-xl wrap-anywhere">
+        {book.title}
+      </p>
+      <p className="text-soft">
+        {kind === 'sample' ? 'Sample' : 'Added by you'} · {book.total_pages === 1 ? '1 page' : `${book.total_pages} pages`}
+      </p>
+    </>
+  )
+}
+
 type BookCardProps = {
   entry: LibraryEntry
   isMain: boolean
@@ -121,17 +167,11 @@ function BookCard({ entry: { book, kind, bookmark }, isMain, isHidden, onRead, o
   const id = useId()
   const page = bookmark?.page ?? 1
   const hidden = isHidden(page)
-  const pages = book.total_pages === 1 ? '1 page' : `${book.total_pages} pages`
 
   return (
     <li className="border-edge flex flex-col gap-3 rounded-lg border p-4">
       <div>
-        <p id={`${id}-title`} lang={book.language} className="font-book text-xl wrap-anywhere">
-          {book.title}
-        </p>
-        <p className="text-soft">
-          {kind === 'sample' ? 'Sample' : 'Added by you'} · {pages}
-        </p>
+        <BookTitle id={`${id}-title`} book={book} kind={kind} />
         {bookmark && <p className="text-soft">Your place is saved on page {bookmark.page}.</p>}
       </div>
       {hidden && <HiddenPageNote id={`${id}-note`} page={page} />}

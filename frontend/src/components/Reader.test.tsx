@@ -85,13 +85,13 @@ test('the reader stays put until the new page arrives', async () => {
 test('answering is offered only when the page has a question', async () => {
   const { user, onAnswer } = show({ recall: true })
 
-  await user.click(press('Hide the page and answer'))
+  await user.click(press('Ask me about this page'))
   expect(onAnswer).toHaveBeenCalledOnce()
 })
 
 test('a page without a question has no button to answer', () => {
   show({ recall: false })
-  expect(screen.queryByRole('button', { name: 'Hide the page and answer' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Ask me about this page' })).not.toBeInTheDocument()
 })
 
 test('saving a place is confirmed, and the saved page stays correct after turning', async () => {

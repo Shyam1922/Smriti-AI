@@ -14,6 +14,7 @@ import {
   PERMISSION,
   QUESTION,
   TITLE,
+  WELCOME,
 } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -55,23 +56,23 @@ test('only what the student does on purpose keeps the session alive', async () =
   await press('Save my place')
   await screen.findByText('Your place is saved on page 2.')
 
-  for (const route of ['POST /sessions', 'GET /books/seed/pages/1']) {
+  // The app looks for a page with a question by itself.
+  for (const route of ['POST /sessions', 'GET /books/seed/pages/1', 'GET /books/seed/pages/2']) {
     expect(server.sentTo(route)).toMatchObject([{ id: null }])
   }
-  // The app looks these up by itself, as often as it needs.
+  // It looks these up as often as it needs.
   for (const route of ['GET /reader/open', 'GET /books']) {
     expect(new Set(server.sentTo(route).map(({ id }) => id))).toEqual(new Set([null]))
   }
   const deliberate = [
-    'GET /books/seed/pages/2',
     'POST /challenges',
     'PUT /sessions/current/consent',
     ATTEMPTS,
     MARKER,
     'PUT /bookmarks/seed',
   ].flatMap(server.sentTo)
-  expect(deliberate).toHaveLength(6)
-  expect(new Set(deliberate.map(({ id }) => id)).size).toBe(6)
+  expect(deliberate).toHaveLength(5)
+  expect(new Set(deliberate.map(({ id }) => id)).size).toBe(5)
   expect(deliberate.every(({ id }) => id)).toBe(true)
 
   expect(server.sentTo(ATTEMPTS)[0]?.id).toBe(attempts()[0]?.client_request_id)
@@ -106,7 +107,7 @@ test('after every idea is remembered, the next question starts fresh', async () 
   await screen.findByText(PAGE_TWO)
   expect(server.sentTo(MARKER)).toEqual([])
 
-  await press('Hide the page and answer')
+  await press('Ask me about this page')
   await heading(QUESTION)
   expect(answerBox()).toHaveValue('')
   expect(screen.queryByText(HINT)).not.toBeInTheDocument()
@@ -120,7 +121,7 @@ test('after every idea is remembered, the next question starts fresh', async () 
 
 test('each new screen puts the student at its heading, but the first one does not take focus', async () => {
   const { startQuestion, write, press, user } = openFlow()
-  await heading(TITLE)
+  await heading(WELCOME)
   expect(document.body).toHaveFocus()
 
   await startQuestion()

@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { button, heading, MARKER, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION } from '../test-flow'
+import { button, heading, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -76,7 +76,7 @@ describe('after a reload', () => {
   })
 
   test('a saved place is offered, and opens as a choice of the student', async () => {
-    const { press, reload, server } = openFlow()
+    const { press, reload, server } = await openReader()
     await press('Next page')
     await screen.findByText(PAGE_TWO)
     await press('Save my place')

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { Library, LibraryEntry, OpenChallenge } from './api/types'
-import { AddBook, EMPTY_DRAFT, type BookDraft } from './components/AddBook'
+import { AddBook } from './components/AddBook'
+import { ChoosePages, PasteText } from './components/BookDetails'
 import { Feedback, type FeedbackResult } from './components/Feedback'
 import { Home } from './components/Home'
 import { Reader, type BookPage } from './components/Reader'
 import { Recall } from './components/Recall'
+import { EMPTY_DRAFT, type BookDraft } from './lib/bookDraft'
 import type { IdeaStatus } from './lib/evidence'
 import type { Shelf } from './lib/shelf'
 
@@ -160,7 +162,7 @@ const firstRecall: RecallSample = {
 const recallSamples: RecallSample[] = [
   firstRecall,
   { ...firstRecall, name: 'After a reload', sourceViewed: true },
-  { ...firstRecall, name: 'Long answer', draft: `${partialAnswer} `.repeat(40).slice(0, 1990) },
+  { ...firstRecall, name: 'Long answer', draft: `${partialAnswer} `.repeat(200).slice(0, 9_990) },
   { ...firstRecall, name: 'Hindi question', question: hindiQuestion, questionLanguage: 'hi' },
   { ...firstRecall, name: 'Own book', question: 'Why do monsoon winds blow from the sea?', canReplace: true },
 ]
@@ -244,11 +246,15 @@ const due = (book_id: string, page: number) => ({ challenge_id: book_id, book_id
 
 const seedOpen: LibraryEntry = { ...seedBook, open_challenges: [question('seed', 2, seedQuestion)] }
 const firstHome: HomeSample = {
-  name: 'Question left open',
-  shelf: { library: library(seedOpen), reviews: [], nextReview: inMinutes(10) },
+  name: 'First visit',
+  shelf: { library: library(seedBook), reviews: [], nextReview: null },
 }
 const homeSamples: HomeSample[] = [
   firstHome,
+  {
+    name: 'Question left open',
+    shelf: { library: library(seedOpen), reviews: [], nextReview: inMinutes(10) },
+  },
   {
     name: 'Two reviews due',
     shelf: {
@@ -302,7 +308,18 @@ type Sample = HomeSample | AddSample | ReaderSample | RecallSample | FeedbackSam
 
 function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) {
   const [draft, setDraft] = useState(sample.added)
-  return <AddBook draft={draft} onChange={setDraft} onAdd={onAdd} />
+  const details = { draft, onChange: setDraft, onAdd }
+  if (draft.pdf) return <ChoosePages {...details} onRemove={() => setDraft({ ...draft, pdf: null })} />
+  if (draft.text) return <PasteText {...details} />
+  return (
+    <AddBook
+      chosen={null}
+      onRead={(name, pages) =>
+        setDraft({ ...draft, title: name, pdf: { name, pages }, from: '1', to: String(pages.length) })
+      }
+      onPaste={() => setDraft({ ...draft, text: monsoonText })}
+    />
+  )
 }
 
 function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (button: string) => void }) {
@@ -320,7 +337,7 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
         onPress('')
       }}
       onSavePlace={() => setSavedPage(number)}
-      onAnswer={() => onPress('Hide the page and answer')}
+      onAnswer={() => onPress('Ask me about this page')}
     />
   )
 }
@@ -372,11 +389,12 @@ export function Samples() {
             greeting
             onAnswer={(_, page) => setPressed(`Answer about page ${page}`)}
             onRead={(_, page) => setPressed(`Read page ${page}`)}
+            onTry={() => setPressed('Try it')}
             onDelete={() => setPressed('Delete')}
             onAdd={() => setPressed('Add a book')}
           />
         ) : 'added' in selected ? (
-          <SampleAdd key={selected.name} sample={selected} onAdd={() => setPressed('Add book')} />
+          <SampleAdd key={selected.name} sample={selected} onAdd={() => setPressed('Ask me questions')} />
         ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
         ) : 'feedback' in selected ? (
@@ -389,11 +407,14 @@ export function Samples() {
             pageLanguage={selected.pageLanguage}
             feedback={selected.feedback}
             onTryAgain={() => setPressed('Try again')}
+            onFix={() => setPressed('Change my answer')}
+            onNext={() => setPressed('Next question')}
             onShowInBook={() => setPressed('Show in book')}
           />
         ) : (
           <Recall
             key={selected.name}
+            page={2}
             question={selected.question}
             questionLanguage={selected.questionLanguage}
             hint={null}

@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, ONE_OF_TWO, openFlow, PAGE_TWO, PERMISSION, QUESTION, TITLE } from '../test-flow'
+import { answerBox, ATTEMPTS, button, heading, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, PERMISSION, QUESTION, TITLE, WELCOME } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -25,35 +25,27 @@ async function draftThenConfirm(flow: Flow) {
   await heading(CONFIRM)
 }
 
+/** Opens a question, writes an answer and goes on from there. */
+async function fromQuestion(more: (flow: Flow) => Promise<unknown>) {
+  const flow = openFlow()
+  await flow.startQuestion()
+  await flow.write('Cold')
+  await more(flow)
+  return flow
+}
+
 describe('your data', () => {
-  const places: [string, string, (flow: Flow) => Promise<unknown>][] = [
-    ['the book', TITLE, (flow) => flow.press('Next page')],
-    ['an open question', QUESTION, (flow) => flow.startQuestion()],
-    [
-      'the permission question',
-      PERMISSION,
-      async (flow) => {
-        await flow.startQuestion()
-        await flow.write('Cold')
-        await flow.press('Check answer')
-      },
-    ],
-    [
-      'feedback',
-      ONE_OF_TWO,
-      async (flow) => {
-        await flow.startQuestion()
-        await flow.write('Cold')
-        await flow.checkAndAllow()
-      },
-    ],
+  const places: [string, string, () => Promise<Flow>][] = [
+    ['the book', TITLE, () => openReader()],
+    ['an open question', QUESTION, () => fromQuestion(async () => undefined)],
+    ['the permission question', PERMISSION, () => fromQuestion((flow) => flow.press('Check answer'))],
+    ['feedback', ONE_OF_TWO, () => fromQuestion((flow) => flow.checkAndAllow())],
   ]
   test.each(places)('opens from %s and goes back there, without deleting anything', async (_, title, arrive) => {
-    const flow = openFlow()
-    await arrive(flow)
+    const flow = await arrive()
     await heading(title)
 
-    for (const leave of [['Go back'], ['Delete my data', 'Keep my data']]) {
+    for (const leave of [['Back'], ['Delete my data', 'Keep my data']]) {
       await flow.press(DATA)
       expect(await heading(DATA)).toHaveFocus()
       expect(screen.queryByRole('button', { name: DATA })).not.toBeInTheDocument()
@@ -70,7 +62,7 @@ describe('your data', () => {
     const { press } = flow.reload()
     await heading('Welcome back')
     await press(DATA)
-    await press('Go back')
+    await press('Back')
     expect(await heading('Welcome back')).toHaveFocus()
   })
 
@@ -110,10 +102,10 @@ describe('deleting', () => {
     const { press } = openFlow()
     await press(DATA)
     await heading(DATA)
-    expect(buttonNames()).toEqual(['Delete my data', 'Go back'])
+    expect(buttonNames()).toEqual(['Back', 'Delete my data'])
     await press('Delete my data')
     await heading(CONFIRM)
-    expect(buttonNames()).toEqual(['Keep my data', yes])
+    expect(buttonNames()).toEqual(['Back', 'Keep my data', yes])
   })
 
   test('the second click of a double tap never deletes, but the keyboard does', async () => {
@@ -146,11 +138,11 @@ describe('deleting', () => {
   })
 
   test('starts nothing new until the student does, and then carries nothing over', async () => {
-    const flow = openFlow()
+    const flow = await openReader()
     const { press, server, user } = flow
-    await heading(TITLE)
-    await press('Save my place')
-    await flow.startQuestion()
+    await press('Next page')
+    await press('Ask me about this page')
+    await heading(QUESTION)
     await flow.write('Cold')
     await flow.checkAndAllow()
     await heading(ONE_OF_TWO)
@@ -164,9 +156,8 @@ describe('deleting', () => {
     expect(server.sentTo(START)).toHaveLength(starts)
 
     await press('Start again')
-    expect(await heading(TITLE)).toHaveFocus()
+    expect(await heading(WELCOME)).toHaveFocus()
     expect(server.sentTo(START)).toHaveLength(starts + 1)
-    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
     expect(screen.queryByText(/Your place is saved/)).not.toBeInTheDocument()
 
     await flow.startQuestion()

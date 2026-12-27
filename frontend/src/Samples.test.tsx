@@ -19,12 +19,13 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
 
   const question = 'Why do seed banks control storage conditions and also test seeds?'
   expect(seen).toEqual([
+    'First visit: Remember what you read (no text)',
     'Question left open: Welcome back (no text)',
     'Two reviews due: Welcome back (no text)',
     'Saved page is hidden: Welcome back (no text)',
     'Five books: Welcome back (no text)',
     'Empty: Add a book (no text)',
-    'Pasted text: Add a book (no text)',
+    'Pasted text: Paste the text (no text)',
     'PDF chosen: Add a book (no text)',
     'Too many pages: Add a book (no text)',
     'New reader: The Science of Seeds (text)',
@@ -80,8 +81,8 @@ test('the sample book turns pages, and each sample opens at its own place', asyn
   await user.click(screen.getByRole('radio', { name: 'New reader' }))
   await user.click(screen.getByRole('button', { name: 'Next page' }))
   expect(screen.getByText(/^A seed bank keeps seeds cool/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Hide the page and answer' }))
-  expect(screen.getByText(/“Hide the page and answer” works/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Ask me about this page' }))
+  expect(screen.getByText(/“Ask me about this page” works/)).toBeInTheDocument()
 
   await user.click(screen.getByRole('radio', { name: 'Hindi book' }))
   expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()

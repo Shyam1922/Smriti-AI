@@ -18,6 +18,7 @@ function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint
     const [draft, setDraft] = useState(answer)
     return (
       <Recall
+        page={3}
         question="Why do seed banks test seeds?"
         questionLanguage={questionLanguage}
         hint={hint}
@@ -45,6 +46,7 @@ test('the page is announced as hidden and the question carries its own language'
   expect(screen.getByRole('img', { name: 'The page is hidden while you answer' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Why do seed banks test seeds?' })).toHaveAttribute('lang', 'hi')
   expect(screen.getByText('Your answer').closest('[lang]')).toBeNull()
+  expect(screen.getByText('Page 3')).toBeInTheDocument()
 })
 
 test('an answer is sent exactly as it was written, with its new lines', async () => {
@@ -87,19 +89,19 @@ test('pressing twice with an empty box brings the student back to it both times'
 })
 
 test.each([
-  [1799, null],
-  [1800, '200 characters left'],
-  [1999, '1 character left'],
-  [2000, '0 characters left'],
-  [2001, '1 character over the limit'],
+  [8999, null],
+  [9000, '1,000 characters left'],
+  [9999, '1 character left'],
+  [10_000, '0 characters left'],
+  [10_001, '1 character over the limit'],
 ])('with %i characters the counter says %s', (length, message) => {
   show({ answer: 'a'.repeat(length) })
   const counter = screen.queryByText(/characters? (left|over the limit)$/)
   expect(counter?.textContent ?? null).toBe(message)
 })
 
-test('2,000 emoji are allowed, because each one counts as one character', async () => {
-  const answer = '🌱'.repeat(2000)
+test('10,000 emoji are allowed, because each one counts as one character', async () => {
+  const answer = '🌱'.repeat(10_000)
   const { user, onCheck, check } = show({ answer })
 
   await user.click(check)
@@ -107,11 +109,11 @@ test('2,000 emoji are allowed, because each one counts as one character', async 
 })
 
 test('an answer over the limit is kept in full but not sent', async () => {
-  const { user, onCheck, box, check } = show({ answer: 'a'.repeat(1999) })
+  const { user, onCheck, box, check } = show({ answer: 'a'.repeat(9999) })
 
   await user.click(box)
   await user.paste('bcd')
-  expect(box.value).toHaveLength(2002)
+  expect(box.value).toHaveLength(10_002)
 
   await user.click(check)
   expect(onCheck).not.toHaveBeenCalled()
@@ -119,13 +121,13 @@ test('an answer over the limit is kept in full but not sent', async () => {
 })
 
 test('a screen reader hears about the limit once, not on every key press', async () => {
-  const { user, box } = show({ answer: 'a'.repeat(1799) })
+  const { user, box } = show({ answer: 'a'.repeat(8999) })
   const status = screen.getByRole('status')
   expect(status).toBeEmptyDOMElement()
 
   await user.type(box, 'b')
   const heard = status.textContent
-  expect(heard).toMatch(/close to the 2,000 character limit/)
+  expect(heard).toMatch(/close to the 10,000 character limit/)
 
   await user.type(box, 'cd')
   expect(status.textContent).toBe(heard)

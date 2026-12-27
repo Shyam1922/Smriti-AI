@@ -26,17 +26,17 @@ You can try Smriti on your computer in two ways: a [quick demo with sample data]
 
 ## How it works
 
-1. **Read** a short page from the sample book, or add your own. Choose a PDF and the pages you want, or paste the text. Smriti splits it into short pages, so its page numbers differ from the PDF's.
-2. **Hide it and answer** a question from memory. A block print cloth covers the page.
+1. **Add a book.** Choose a PDF and the pages you want, or paste the text. Smriti splits it into short pages, so its page numbers differ from the PDF's. You can read it first or go straight to a question. There is also a sample book to try.
+2. **Answer a question** from memory, by speaking or writing. A block print cloth covers the page.
 3. **See feedback.** The cloth lifts only from the ideas you remembered. Anything you missed stays covered, and you get a hint.
-4. **Try again.** Your earlier answer stays in the box, so you can add to it.
+4. **Try again,** or go on to the next question. Your earlier answer stays in the box, so you can add to it.
 5. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea or opened the book first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
 Your browser reads the words in a PDF, and only those words go to Smriti's server. The file itself stays with you.
 
 For your own book, Sarvam 105B writes the question from the page you are reading, after you allow it. Smriti checks that the question points to two different parts of that page. If you don't like it, press **Ask me something else** before you check an answer.
 
-To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. You can also answer by voice. The text goes into the answer box first, so you can fix it before it is checked. Sarvam's Saaras model turns speech into text, and its Bulbul model reads feedback aloud. All of this is switched off by default.
+To check an answer, Sarvam 105B judges each idea against the book. Smriti's own code then decides the result and chooses the feedback and hint. You can also answer by voice. When you press **Stop**, your words are written down and checked at once. The feedback shows what Smriti heard, so you can fix a wrong word and check again. Sarvam's Saaras model turns speech into text, and its Bulbul model reads feedback aloud. All of this is switched off by default.
 
 ## Run the browser demo
 
@@ -49,11 +49,11 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and press **Next page**, then **Hide the page and answer**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
+Open http://localhost:5173 and press **Try it**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
 
-To try voice, press **Answer by voice** and tick **Let me use my voice**. Your browser then asks to use your microphone. The recording stays on your computer and always becomes the same example sentence. **Listen to the feedback** plays a short tune instead of speech.
+To try voice, press **Answer by voice**, tick **Let me use my voice** and **Check my written answers**, and save. Press **Answer by voice** again, and your browser asks to use your microphone. When you press **Stop**, your answer is checked at once. The recording stays on your computer and always becomes the same example sentence. **Listen to the feedback** plays a short tune instead of speech.
 
-To try your own book, press **Your books**, then **Add a book**. The demo always asks the same example questions about it.
+To try your own book, press **Your books**, then **Add a book**. Choose a PDF or paste the text, then press **Ask me questions**. The demo always asks the same example questions about it.
 
 To see what a returning student sees, reload the page with a question open. After a partial answer, the review is due 10 minutes later. Reload then to start it. To start over, stop `npm run dev` and run it again.
 
@@ -104,7 +104,7 @@ Then open http://localhost:8000. Reading works. Checking answers and voice need 
 
 How requests are counted:
 
-- Writing a question, checking an answer, sending a recording and reading feedback aloud each count as one. The app stops recording at 30 seconds. A longer recording sent straight to the server, up to 60 seconds, can count as two.
+- Writing a question, checking an answer, sending a recording and reading feedback aloud each count as one. A long recording is sent in parts of up to 30 seconds, and each part counts as one. Parts without sound aren't sent. A forgotten recording stops after 10 minutes. A part longer than 30 seconds sent straight to the server, up to 60 seconds, can count as two.
 - Once a request is sent to Sarvam, it counts even if it fails or takes too long, because Sarvam may charge for it. Trying again counts as another.
 - Getting the same reply again after a lost connection doesn't count.
 - The counts start again at midnight in India. They limit requests, not money, so also watch the credits in your Sarvam account.

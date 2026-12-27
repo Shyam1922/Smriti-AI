@@ -74,11 +74,11 @@ Open the address on a computer, then on a phone.
 
 | Do this | You should see |
 |---|---|
-| Open the address | "The Science of Seeds", page 1 of 2, and a lock or `https://` in the address bar |
-| Press **Next page**, then **Save my place** | "Your place is saved on page 2." |
+| Open the address | "Remember what you read", and a lock or `https://` in the address bar |
+| Press **Try it**, then **Show in book**, then **Save my place** | "Your place is saved on page 2." |
 | Reload the page | "Welcome back" |
 | In Railway, open the three dots on the deployment and choose **Redeploy**. Wait until it is successful, then reload the page | "Welcome back" again. This shows that the disk works |
-| Press **Hide the page and answer**, write anything, press **Check answer**, allow it and save | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
+| Press **Continue the question**, write anything, press **Check answer**, allow it and save | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
 | Press **Your data**, then **Delete my data**, and confirm | "Your data is deleted" |
 
 If "Welcome back" is missing after the redeploy, check that the mount path is exactly `/data`.
@@ -99,7 +99,7 @@ Do this only when all of these are true:
 2. Open the three dots next to it and choose **Seal**. Nobody can read a sealed value again, not even you.
 3. Add `SMRITI_APP_DAILY_REQUESTS` with `10` for the first try.
 4. Change `SMRITI_LIVE_CHECKS` and `SMRITI_LIVE_SPEECH` to `1`, then press **Deploy**.
-5. Answer once by voice, check the answer and listen to the feedback. This uses 3 requests, about ₹0.50 in [the last test](../README.md#tested-with-sarvam).
+5. Answer once by voice, for less than 30 seconds. It is checked when you press **Stop**. Then listen to the feedback. This uses 3 requests, about ₹0.50 in [the last test](../README.md#tested-with-sarvam).
 6. To let Sarvam ask about students' own books, also change `SMRITI_LIVE_CHAPTERS` to `1` and press **Deploy**. This has not been tried with Sarvam yet, so test it with a made-up book first. Writing a question uses 1 request.
 7. Raise the daily limit when you are happy with it. At 200 requests, a day costs roughly ₹80 before tax if every request reads feedback aloud.
 

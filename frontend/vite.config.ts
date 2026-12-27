@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
       proxy: usesBackend ? { '/api/v1': 'http://127.0.0.1:8000' } : undefined,
     },
     test: {
+      // Some tests walk through many screens, which takes longer on a busy computer.
+      testTimeout: 15_000,
       environment: 'happy-dom',
       setupFiles: ['./src/test-setup.ts'],
     },

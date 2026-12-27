@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ALL, answerBox, button, heading, MARKER, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION, TITLE } from '../test-flow'
+import { ALL, answerBox, button, heading, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION, TITLE, WELCOME } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -20,13 +20,13 @@ const askedFor = ({ server }: Flow) => server.sentTo(QUESTIONS).map(({ body }) =
 
 /** Comes back with a question open, and page 2 saved if asked. */
 async function leaveQuestionOpen({ save = false } = {}) {
-  const flow = openFlow()
+  const flow = save ? await openReader() : openFlow()
   if (save) {
     await flow.press('Next page')
     await screen.findByText(PAGE_TWO)
     await flow.press('Save my place')
     await screen.findByText('Your place is saved on page 2.')
-    await flow.press('Hide the page and answer')
+    await flow.press('Ask me about this page')
     await heading(QUESTION)
   } else {
     await flow.startQuestion()
@@ -109,7 +109,7 @@ describe('opening the hidden page', () => {
 
     release()
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
-    await flow.press('Hide the page and answer')
+    await flow.press('Ask me about this page')
     await heading(QUESTION)
     await flow.write('Cold')
     await flow.checkAndAllow()
@@ -170,7 +170,7 @@ describe('a review', () => {
     await heading(ONE_OF_TWO)
     await flow.press('Show in book')
     await screen.findByText(PAGE_TWO)
-    await flow.press('Hide the page and answer')
+    await flow.press('Ask me about this page')
     await heading(QUESTION)
     expect(askedFor(flow)).toEqual([null, 'q1', null])
   })
@@ -191,7 +191,7 @@ describe('a review', () => {
     await back.press('Next page')
     await screen.findByText(PAGE_TWO)
     expect(back.server.sentTo(MARKER)).toHaveLength(0)
-    await back.press('Hide the page and answer')
+    await back.press('Ask me about this page')
     await heading(QUESTION)
     expect(askedFor(back)).toEqual([null, 'q1'])
   })
@@ -226,7 +226,7 @@ describe('a review', () => {
   test('keeps the same question and its help after an unclear answer', async () => {
     const server = connectTestServer()
     const flow = openFlow(server)
-    await heading(TITLE)
+    await heading(WELCOME)
     // The stand-in never gives an unclear result, so these two replies follow the contract.
     const question = { challenge_id: 'q2', question: QUESTION, language: 'en', source_viewed: true }
     server.replyOnce('GET /reader/open', 200, {
@@ -271,13 +271,12 @@ describe('a review', () => {
   })
 })
 
-test('a session that ended while the card was open starts again at page 1', async () => {
+test('a session that ended while the card was open starts again at the first screen', async () => {
   const flow = await leaveQuestionOpen({ save: true })
   await fetch('/api/v1/sessions/current', { method: 'DELETE' })
   await flow.press('Continue the question')
   await flow.press('Start a new session')
 
-  expect(await heading(TITLE)).toHaveFocus()
-  expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+  expect(await heading(WELCOME)).toHaveFocus()
   expect(screen.queryByText(/Your place is saved/)).not.toBeInTheDocument()
 })
