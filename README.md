@@ -52,7 +52,7 @@ Your browser reads the words in a PDF, and only those words go to Smriti's serve
 | Writes a question from your page | Sarvam 105B |
 | Turns your spoken answer into text | Saaras v4 |
 | Checks each idea in your answer | Sarvam Prism |
-| Translates the hint into your language | Sarvam Translate |
+| Translates the hint into your language | Mayura |
 | Reads the feedback aloud | Bulbul v3 |
 | Sums up what you missed | Gemma 4, on Sarvam's API |
 
@@ -72,7 +72,7 @@ The language of your answer decides the language of the feedback, the hint and t
 - **Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil or Telugu**, in its own letters, gives the same language.
 - **Anything else** gives English. That includes the nine languages above when they are typed in English letters.
 
-Smriti's messages about your answer are fixed sentences. For your own book in one of the nine languages, Sarvam Translate gets only the hint, not your answer or your page. If it doesn't reply in time, Smriti shows a simple hint of its own.
+Smriti's messages about your answer are fixed sentences. For your own book in one of the nine languages, Sarvam's Mayura model gets only the hint, not your answer or your page. If it doesn't reply in time, Smriti shows a simple hint of its own.
 
 ## Run the browser demo
 
@@ -198,7 +198,7 @@ These are times from a few tests on 27 and 28 December, so yours can differ.
 | Write a question from a page | Sarvam 105B | 0.9 seconds |
 | Turn a 12-second Hinglish answer into text | Saaras v4 | 1.8 seconds |
 | Check an answer | Sarvam Prism | 0.3 to 2 seconds |
-| Translate a hint | Sarvam Translate | 0.9 to 1.7 seconds |
+| Translate a hint | Mayura | 0.9 to 1.7 seconds |
 | Sum up what you missed | Gemma 4 | 0.7 to 1.4 seconds |
 | Read one scanned page | Document AI | 1.5 seconds |
 | Read feedback aloud | Bulbul v3 | 1.5 to 2.9 seconds |
@@ -221,7 +221,7 @@ This also needs [uv](https://docs.astral.sh/uv/). Run it in the main `Smriti-AI`
 uv run --project backend --locked python -m pytest backend/tests
 ```
 
-The first run downloads the packages it needs. The tests cover the server, the database, the answer checker, voice, scans and the daily limits. All 936 passed on 29 December 2026. They use made-up replies, so they need no API key and use no credits.
+The first run downloads the packages it needs. The tests cover the server, the database, the answer checker, voice, scans and the daily limits. All 950 passed on 29 December 2026. They use made-up replies, so they need no API key and use no credits.
 
 ### Run the example with Sarvam (paid)
 
