@@ -11,6 +11,8 @@ export type SessionInfo = {
   consent: Consent | null
   /** English is always first. */
   feedback_languages: string[]
+  /** Whether pictures of pages can be turned into text. Older servers leave it out. */
+  scans?: boolean
 }
 
 export type Book = { book_id: string; title: string; language: string; total_pages: number }
@@ -77,6 +79,9 @@ export type Missed = {
 }
 
 export type BookInput = { client_request_id: string; title: string; text: string }
+
+/** `left_out` counts what isn't plain text, such as tables, pictures and page numbers. */
+export type ScannedPage = { text: string; left_out: number }
 
 export type Transcript = { text: string; language: string }
 

@@ -2,7 +2,7 @@ const OUR_SIDE = 'Something went wrong on our side. Please try again later.'
 
 /** What a student reads for each problem. Server text is never shown. */
 const messages = {
-  // Codes from the error tables in contracts/api-contract.md, v0.3 and v0.4.
+  // Codes from the error tables in contracts/api-contract.md, v0.3, v0.4 and v0.10.
   bad_json: OUR_SIDE,
   session_expired: 'Your session has ended. Start a new one to keep reading.',
   forbidden_origin: OUR_SIDE,
@@ -16,6 +16,7 @@ const messages = {
   book_limit: 'You already have 5 books of your own. Delete one to add another.',
   replacement_unavailable: 'This question can’t be changed now. Answer it, or go back to the book.',
   audio_too_large: 'That recording is too long. Keep it under 60 seconds, or type your answer.',
+  image_too_large: 'The picture of that page is too big to send. Choose other pages, or paste the text.',
   body_too_large: 'That is too much text for one book. Choose fewer pages.',
   unsupported_media: 'We couldn’t use that recording. Record again, or type your answer.',
   invalid_input: 'We couldn’t use that. Check what you entered, then try again.',
@@ -30,8 +31,10 @@ const messages = {
   assessment_timeout: 'Checking took too long. Your answer is still here, so try again.',
   generation_timeout:
     'Writing the question took too long. You can keep reading, or try again, which uses one more of today’s requests.',
+  scan_timeout: 'Reading took too long. Try again, which uses one more of today’s requests for each page.',
   // Problems the browser finds before the server can answer.
   page_hidden: 'That page has an open question, so it stays hidden. Continue the question, or choose to show the page.',
+  no_picture: 'Your browser couldn’t make a picture of that page. Choose other pages, or paste the text.',
   no_connection: 'We couldn’t connect. Check your internet, then try again.',
   no_response: 'This is taking too long. Try again in a moment.',
   bad_response: OUR_SIDE,
@@ -72,6 +75,16 @@ export const bookWording: Wording = {
   in_progress: 'Your book is still being added. Wait a moment, then try again.',
   // It was added by an earlier press, and then deleted.
   request_conflict: 'That book was added and then deleted. Press the button again to add it.',
+}
+
+const NO_SCANS = 'Smriti can’t read pictures of pages right now. Try again later, or paste the text.'
+
+export const scanWording: Wording = {
+  rate_limited: 'Smriti has reached its limit for now.',
+  unavailable: NO_SCANS,
+  unsupported_media: NO_SCANS,
+  invalid_input: 'Sarvam AI couldn’t read that page. Choose other pages, or paste the text.',
+  in_progress: 'That page is still being read. Wait a moment, then try again.',
 }
 
 export class ApiError extends Error {

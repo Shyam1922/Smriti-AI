@@ -51,8 +51,9 @@ def _delete(db: sqlite3.Connection, where: str, value: bytes | int) -> list[str]
 
 
 class SessionService:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, *, scans: bool = False):
         self._store = store
+        self._scans = scans
 
     async def start(self, cookie: str | None) -> SessionGrant:
         def work(db: sqlite3.Connection, now: int) -> SessionGrant:
@@ -69,10 +70,10 @@ class SessionService:
 
         return await self._store.run(work, write=True)
 
-    @staticmethod
-    def _grant(token: str, created: bool, expires_at: int, consent: Consent | None) -> SessionGrant:
+    def _grant(self, token: str, created: bool, expires_at: int, consent: Consent | None) -> SessionGrant:
         info = SessionInfo(
-            expires_at=from_micros(expires_at), consent=consent, feedback_languages=FEEDBACK_LANGUAGES
+            expires_at=from_micros(expires_at), consent=consent, feedback_languages=FEEDBACK_LANGUAGES,
+            scans=self._scans,
         )
         return SessionGrant(token, created, info)
 

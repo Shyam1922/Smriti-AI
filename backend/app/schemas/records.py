@@ -20,6 +20,12 @@ class SessionInfo(Record):
     expires_at: datetime
     consent: Consent | None
     feedback_languages: tuple[str, ...]
+    scans: bool = False
+
+
+class ScanPage(Record):
+    text: str = Field(repr=False)
+    left_out: int = Field(ge=0)
 
 
 class Book(Record):

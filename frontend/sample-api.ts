@@ -11,7 +11,7 @@ import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' wit
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
 import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
 import scenarios from '../contracts/fixtures/v0.4/scenarios.json' with { type: 'json' }
-import type { Book, Bookmark, Challenge, MissedItem } from './src/api/types.ts'
+import type { Book, Bookmark, Challenge, MissedItem, ScannedPage } from './src/api/types.ts'
 import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
 /* Stands in for the backend, so the app can be tried without one. The sample
@@ -55,6 +55,12 @@ const OWN_HINT = 'What else does this page tell you?'
 const PAGE_LIMIT = 1200
 const SAMPLE_SUMMARY = 'Staff test stored seeds to see if they still sprout. If too few do, they grow a fresh crop.'
 const OWN_SUMMARY = 'Here Smriti explains the ideas you missed in a few short sentences.'
+
+/** The stand-in can't read, so every scanned page has the same text. */
+const SCANNED: ScannedPage = {
+  text: 'Roots take in water from the soil.\n\nThe stem carries the water up to the leaves.',
+  left_out: 1,
+}
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
 const length = (text: string) => Array.from(text).length
@@ -205,11 +211,11 @@ export function createSampleApi(now = Date.now) {
 
   /** `path` comes after /api/v1, and `id` is the activity ID. */
   return (method: string, path: string, input: Input = {}, id: string | null = null): Reply => {
-    const route = `${method} ${path}`
+    const route = `${method} ${path.split('?')[0]}`
     if (route === 'POST /sessions') {
       const status = session ? 200 : 201
       session ??= emptySession()
-      return { status, body: { ...sessionCreated.response, consent: session.consent } }
+      return { status, body: { ...sessionCreated.response, consent: session.consent, scans: true } }
     }
     if (route === 'DELETE /sessions/current') {
       session = null
@@ -349,6 +355,9 @@ export function createSampleApi(now = Date.now) {
         return result
       }
 
+      case 'POST /scans/pages':
+        return id ? ok(SCANNED) : refuse('invalid_input')
+
       case 'POST /speech/transcribe':
         return session.consent?.speech ? ok(transcript.response) : refuse('consent_required')
 
@@ -449,7 +458,7 @@ export function sampleApi(): Plugin {
         const { status, body, sound } = answer(request.method ?? '', url, input, typeof id === 'string' ? id : null)
         // Sarvam takes a few seconds, so the waiting messages can be seen here too.
         const isWritten = status === 201 && (url.endsWith('/replace') || input.book_id?.startsWith('b'))
-        if (isWritten || /^.(attempts|speech)|.missed$/.test(url)) await new Promise((done) => setTimeout(done, 1500))
+        if (isWritten || /^.(attempts|speech|scans)|.missed$/.test(url)) await new Promise((done) => setTimeout(done, 1500))
         response.writeHead(status, {
           'Content-Type': sound ? 'audio/wav' : 'application/json',
           'Cache-Control': 'no-store',

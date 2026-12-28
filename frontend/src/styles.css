@@ -41,8 +41,9 @@
     outline-offset: 3px;
   }
 
-  /* While the app waits, other presses do nothing. After a moment the buttons show it. */
-  [data-busy] button {
+  /* While the app waits, other presses do nothing. After a moment the buttons show it.
+     A button that still works, such as Stop, says so with data-works. */
+  [data-busy] button:not([data-works]) {
     cursor: default;
     opacity: 0.6;
     transition: opacity 0s 0.4s;

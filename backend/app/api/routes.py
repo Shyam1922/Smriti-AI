@@ -1,4 +1,4 @@
-"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4 and v0.9. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4, v0.9 and v0.10. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
@@ -25,7 +25,7 @@ from .requests import (
     set_cookie,
 )
 from .services import SpeechService
-from .uploads import read_audio
+from .uploads import read_audio, read_image
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin), Depends(check_activity_id)])
 
@@ -150,6 +150,19 @@ async def transcribe(call: StudentCall) -> Response:
 async def synthesize(call: StudentCall) -> Response:
     body = await read_json(call.request, SynthesisInput)
     return call.reply_with_sound(await _speech(call).synthesize(call.ctx, body.attempt_id))
+
+
+@router.post("/scans/pages")
+async def read_scan(call: IdentifiedCall) -> Response:
+    """One picture of a page. Its text goes back to the student, and nothing is kept."""
+    scans = getattr(call.services, "scans", None)
+    if scans is None:
+        raise ServiceError("unavailable")
+    names = [name for name, _ in call.request.query_params.multi_items()]
+    if names != ["language"]:
+        raise ServiceError("invalid_input")
+    image = await read_image(call.request, call.ctx.deadline)
+    return call.reply(await scans.read_page(call.ctx, call.request.query_params["language"], image))
 
 
 @router.get("/reviews/due")

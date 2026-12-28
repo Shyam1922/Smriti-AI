@@ -14,16 +14,19 @@ const messages = {
 
 export class PdfError extends Error {
   readonly code: keyof typeof messages
+  /** How many pages the PDF has, once that is known. */
+  readonly pages: number
 
-  constructor(code: keyof typeof messages) {
+  constructor(code: keyof typeof messages, pages = 0) {
     super(messages[code])
     this.name = 'PdfError'
     this.code = code
+    this.pages = pages
   }
 }
 
 /** Loaded only when a student chooses a PDF. The older build also works on older phones. */
-async function loadReader() {
+export async function loadReader() {
   try {
     const [reader, worker] = await Promise.all([
       import('pdfjs-dist/legacy/build/pdf.mjs'),
@@ -65,7 +68,7 @@ export async function readPdf(file: File, onProgress: (page: number, total: numb
 
     const pages = readPages(found)
     const problem = findProblem(pages)
-    if (problem) throw new PdfError(problem)
+    if (problem) throw new PdfError(problem, pages.length)
     return pages
   } catch (cause) {
     signal.throwIfAborted()

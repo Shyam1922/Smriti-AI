@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import * as api from '../api/client'
 import { ApiError, partWording, type ErrorCode } from '../api/errors'
 import type { Book, Challenge, Consent, Feedback as Result, Missed as MissedIdeas, OpenChallenge, Page } from '../api/types'
-import { EMPTY_DRAFT, TITLE_LIMIT } from '../lib/bookDraft'
+import { chooseScans, EMPTY_DRAFT, scanKey, SCAN_LIMIT, TITLE_LIMIT, type Scan } from '../lib/bookDraft'
 import { answerLanguage } from '../lib/answerLanguage'
 import { ANSWER_LIMIT, countCharacters } from '../lib/characters'
 import { cleanTitle } from '../lib/cleanText'
 import { forgetDrafts, keepDraft, keptDraft } from '../lib/draft'
 import { forgetLanguage, keepLanguage, lastLanguage } from '../lib/lastLanguage'
+import { joinPages } from '../lib/pdfText'
 import type { Practice } from '../lib/practice'
 import { findEntry, findQuestion, isFirstVisit, mustStayHidden, type Shelf } from '../lib/shelf'
+import { useScans } from '../lib/useScans'
 import { useTrail } from '../lib/useTrail'
 import { AddBook } from './AddBook'
 import { ChoosePages, PasteText, type FirstStep } from './BookDetails'
@@ -21,10 +23,11 @@ import { Missed } from './Missed'
 import { Permission, type Choices } from './Permission'
 import { Reader } from './Reader'
 import { Recall } from './Recall'
+import { ScanPages } from './ScanPages'
 import { Status } from './Status'
 import { ConfirmDelete, ConfirmDeleteBook, DataDeleted, YourData } from './YourData'
 
-type Opened = { shelf: Shelf; consent: Consent | null; feedbackLanguages: string[] }
+type Opened = { shelf: Shelf; consent: Consent | null; feedbackLanguages: string[]; scans: boolean }
 
 async function readShelf(): Promise<Shelf> {
   const [{ due_reviews, next_review_at }, library] = await Promise.all([api.openReader(), api.listBooks()])
@@ -33,11 +36,11 @@ async function readShelf(): Promise<Shelf> {
 
 /** Loads what the student has, but no text from a book before they choose one. */
 async function openSmriti(): Promise<Opened> {
-  const { consent, feedback_languages } = await api.startSession()
+  const { consent, feedback_languages, scans = false } = await api.startSession()
   const shelf = await readShelf()
   const open = shelf.library.books.flatMap(({ open_challenges }) => open_challenges)
   forgetDrafts(open.map(({ challenge_id }) => challenge_id))
-  return { shelf, consent, feedbackLanguages: feedback_languages }
+  return { shelf, consent, feedbackLanguages: feedback_languages, scans }
 }
 
 /** Every failed request is an ApiError. Anything else is a bug, so it isn't hidden. */
@@ -137,6 +140,8 @@ type Screen =
   | 'add'
   | 'paste'
   | 'pages'
+  | 'scan'
+  | 'scanned'
   | 'deleteBook'
   | 'reader'
   | 'recall'
@@ -147,11 +152,13 @@ type Screen =
   | 'delete'
 
 /** Back never leads to these once the book is added. */
-const ADDING: Screen[] = ['add', 'paste', 'pages']
+const ADDING: Screen[] = ['add', 'paste', 'pages', 'scan', 'scanned']
 
 const HEARING = 'Writing down what you said…'
 const CHECKING = 'Checking your answer…'
 const SUMMARISING = 'Collecting what you missed. This can take up to 20 seconds…'
+const READING_PAGES = 'Reading your pages…'
+const STOPPING = 'Stopping. The pages that were already sent are still read…'
 const WRITING = 'Writing a question for you. This can take up to 20 seconds…'
 
 /** Parts of one recording that are sent at the same time. */
@@ -187,6 +194,8 @@ const knownWords = ({ pieces, words }: Recorded) =>
         .join(' ')
     : ''
 
+const titleOf = (name: string) => cleanTitle(Array.from(name).slice(0, TITLE_LIMIT).join(''))
+
 type SessionProps = {
   opened: Opened
   notice: string | undefined
@@ -208,6 +217,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const [greeting, setGreeting] = useState(!isFirstVisit(opened.shelf))
   /** The book the student is about to add. */
   const [draft, setDraft] = useState(EMPTY_DRAFT)
+  const scans = useScans()
   const [bookToDelete, setBookToDelete] = useState<Book | null>(null)
 
   /** The question the student is answering, or answered last. */
@@ -453,6 +463,33 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         setDraft(EMPTY_DRAFT)
       }
     })
+
+  const startScan = (name: string, file: File, total: number) => {
+    if (busy.current) return
+    const scan = { name, file, total, language: '', read: {}, original: '', text: '' }
+    setDraft({ ...draft, title: titleOf(name), pdf: null, scan, from: '1', to: String(Math.min(total, SCAN_LIMIT)) })
+    go('scan')
+  }
+
+  /** Reads these scanned pages, then shows their text. Pages that were read are kept, whatever happens to the others. */
+  const readScans = (scan: Scan, numbers: number[]) =>
+    act(READING_PAGES, async () => {
+      const read = await scans.read(scan, numbers, (name, found) =>
+        setDraft((now) => (now.scan ? { ...now, scan: { ...now.scan, read: { ...now.scan.read, [name]: found } } } : now)),
+      )
+      const chosen = chooseScans(draft) ?? []
+      // After Stop, some can be missing.
+      if (chosen.every((number) => read[scanKey(scan.language, number)])) showScanned({ ...scan, read }, chosen)
+    })
+
+  /** Puts the text of these pages together, for the student to check. */
+  const showScanned = (scan: Scan, numbers: number[]) => {
+    const original = joinPages(numbers.map((number) => scan.read[scanKey(scan.language, number)]?.text.trim() ?? ''))
+    // The screen with the pages says that they have no words.
+    if (!original) return
+    setDraft((now) => ({ ...now, scan: { ...scan, original, text: original === scan.original ? scan.text : original } }))
+    go('scanned')
+  }
 
   const deleteBook = ({ book_id }: Book) =>
     act('Deleting the book…', async () => {
@@ -717,6 +754,8 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     />
   )
 
+  /** The PDF that was chosen before, so going back doesn't lose it. */
+  const chosen = draft.pdf ?? draft.scan
   const details = {
     draft,
     onChange: setDraft,
@@ -772,22 +811,67 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         }
       // Without a PDF, the student chooses one first.
       // falls through
+      case 'scan':
+        if (draft.scan) {
+          const { scan } = draft
+          return (
+            <ScanPages
+              draft={{ ...draft, scan }}
+              onChange={setDraft}
+              languages={opened.feedbackLanguages}
+              onRead={(numbers) => void readScans(scan, numbers)}
+              onContinue={(numbers) => {
+                if (!busy.current) showScanned(scan, numbers)
+              }}
+              onRemove={() => {
+                if (busy.current) return
+                setDraft({ ...draft, scan: null })
+                back()
+              }}
+              reading={
+                scans.progress && {
+                  ...scans.progress,
+                  onStop: () => {
+                    scans.stop()
+                    setWaiting(STOPPING)
+                  },
+                }
+              }
+              status={status}
+            />
+          )
+        }
+      // falls through
       case 'add':
         return (
           <AddBook
-            chosen={draft.pdf && { name: draft.pdf.name, onContinue: () => press('pages') }}
+            chosen={chosen && { name: chosen.name, onContinue: () => press(draft.pdf ? 'pages' : 'scan') }}
             onRead={(name, pages) => {
               if (busy.current) return
-              const title = cleanTitle(Array.from(name).slice(0, TITLE_LIMIT).join(''))
-              setDraft({ ...draft, title, pdf: { name, pages }, from: '1', to: String(pages.length) })
+              setDraft({ ...draft, title: titleOf(name), pdf: { name, pages }, scan: null, from: '1', to: String(pages.length) })
               go('pages')
             }}
+            onScan={opened.scans ? startScan : undefined}
             onPaste={() => press('paste')}
             status={status}
           />
         )
       case 'paste':
         return <PasteText {...details} />
+      case 'scanned': {
+        const { scan } = draft
+        if (!scan) return showHome()
+        const read = (chooseScans(draft) ?? []).map((number) => scan.read[scanKey(scan.language, number)]?.left_out ?? 0)
+        return (
+          <PasteText
+            {...details}
+            // Pasted text that was left on the other screen stays there.
+            draft={{ ...draft, text: scan.text }}
+            onChange={({ text, ...next }) => setDraft({ ...next, text: draft.text, scan: { ...scan, text } })}
+            scanned={{ leftOut: read.reduce((sum, count) => sum + count, 0) }}
+          />
+        )
+      }
       case 'permission':
         return (
           <Permission

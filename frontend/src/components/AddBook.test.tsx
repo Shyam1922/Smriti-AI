@@ -94,10 +94,13 @@ describe('pasting text', () => {
 })
 
 /** Shows the screen where the student chooses a file. */
-function showChoice(chosen: { name: string; onContinue: () => void } | null = null) {
+function showChoice(
+  chosen: { name: string; onContinue: () => void } | null = null,
+  onScan?: (name: string, file: File, pages: number) => void,
+) {
   const onRead = vi.fn<(name: string, pages: string[]) => void>()
   const onPaste = vi.fn<() => void>()
-  render(<AddBook onRead={onRead} chosen={chosen} onPaste={onPaste} />)
+  render(<AddBook onRead={onRead} onScan={onScan} chosen={chosen} onPaste={onPaste} />)
   // Without this, the test tool itself would refuse what isn't a PDF.
   const user = userEvent.setup({ applyAccept: false })
   const upload = (file: File) => user.upload(screen.getByLabelText('PDF file'), file)
@@ -135,6 +138,29 @@ describe('choosing a PDF', () => {
     await choose(makePdf([['Roots take in water from the soil.']]))
     await vi.waitFor(() => expect(onRead).toHaveBeenCalledOnce())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test.each([
+    ['only pictures', makePdf([[], ['12'], []]), 3],
+    ['letters that can’t be read', makePdf([['Roots take in water']]).replace('Roots take in water', '\x80'.repeat(19)), 1],
+  ])('a PDF with %s is offered as a scan where Smriti can read those', async (_name, content, pages) => {
+    const onScan = vi.fn<(name: string, file: File, pages: number) => void>()
+    const { onRead, choose } = showChoice(null, onScan)
+    expect(screen.getByRole('button', { name: 'Choose a PDF' })).toHaveAccessibleDescription(
+      expect.stringContaining('it asks you before it sends any of them'),
+    )
+    await choose(content, 'Old_book.pdf')
+    await vi.waitFor(() => expect(onScan).toHaveBeenCalledExactlyOnceWith('Old book', expect.any(File), pages))
+    expect(onRead).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('other problems still say what is wrong', async () => {
+    const onScan = vi.fn<(name: string, file: File, pages: number) => void>()
+    const { choose } = showChoice(null, onScan)
+    await choose('Just some words')
+    expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t open that file.')
+    expect(onScan).not.toHaveBeenCalled()
   })
 
   test('reading can be stopped, and then adds nothing', async () => {

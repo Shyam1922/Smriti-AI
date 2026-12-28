@@ -4,6 +4,7 @@ It remembers students in memory and replies with the approved v0.3 examples. It
 reads no answer: the first check is always partial and the second is complete.
 """
 import json
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -50,6 +51,7 @@ class Student:
     attempts: dict = field(default_factory=dict)
     used_activity_ids: set = field(default_factory=set)
     activity_id: str | None = None
+    deadline: float = 0
     chapters: dict = field(default_factory=dict)  # the ID it was added with: the book
     replacements: set = field(default_factory=set)
 
@@ -60,8 +62,9 @@ class SampleServices:
         self.students: dict[str, Student] = {}
         self.calls: list[tuple] = []
         self.open = 0
+        self.seconds = 20  # for each request
         self.fail: dict[str, Exception] = {}  # method name: what it raises
-        self.sessions = self.books = self.reading = self.challenges = self.assessment = self.reviews = self.speech = self
+        self.sessions = self.books = self.reading = self.challenges = self.assessment = self.reviews = self.speech = self.scans = self
 
     @asynccontextmanager
     async def connect(self):
@@ -101,6 +104,7 @@ class SampleServices:
         if not student or student.expires_at <= self.now():
             raise ServiceError("session_expired")
         student.activity_id = activity_id
+        student.deadline = time.monotonic() + self.seconds
         return student
 
     async def delete_session(self, cookie):
@@ -163,11 +167,18 @@ class SampleServices:
         )
 
     async def read_page(self, ctx, book_id, page):
+        if isinstance(page, bytes):  # the scan service has a method of the same name
+            return await self._read_scan(ctx, book_id, page)
         self._called("read_page", book_id, page)
         if book_id != "seed" or page not in (1, 2):
             raise ServiceError("not_found")
         self._renew(ctx)
         return Record(**example("sample-page-one" if page == 1 else "sample-page")["response"])
+
+    async def _read_scan(self, ctx, language, image):
+        self._called("read_scan", language, image)
+        self._renew(ctx)
+        return Record(text="Roots absorb water.", left_out=1)
 
     async def save_bookmark(self, ctx, book_id, page):
         self._called("save_bookmark", book_id, page)

@@ -31,7 +31,9 @@ function connect() {
       if (!example) throw new Error(`no example called ${name}`)
       if (example.now) time = Date.parse(example.now)
       const reply = answer(example.method, example.path.replace('/api/v1', ''), example.request ?? {})
-      return { reply: withMoments(reply), approved: withMoments({ status: example.status, body: example.response }) }
+      // Contract v0.10 adds one field to the session.
+      const body = name === 'session-created' ? Object.assign({ scans: true }, example.response) : example.response
+      return { reply: withMoments(reply), approved: withMoments({ status: example.status, body }) }
     },
   }
 }

@@ -1,4 +1,4 @@
-"""The approved error replies from contracts/api-contract.md, v0.3, and contracts/v0.4/api-contract.md."""
+"""The approved error replies from contracts/api-contract.md, v0.3, contracts/v0.4/api-contract.md and contracts/v0.10."""
 from collections.abc import Mapping
 
 from fastapi.responses import JSONResponse
@@ -18,6 +18,7 @@ ERRORS = {
     "book_limit": (409, False, "Delete a chapter before adding another."),
     "replacement_unavailable": (409, False, "Continue with the current question."),
     "audio_too_large": (413, False, "Record a shorter answer."),
+    "image_too_large": (413, False, "Send a smaller picture."),
     "body_too_large": (413, False, "Send a smaller request."),
     "unsupported_media": (415, False, "Try a supported format or type."),
     "invalid_input": (422, False, "Check the supplied fields."),
@@ -29,6 +30,7 @@ ERRORS = {
     "speech_timeout": (504, True, "Speech processing timed out."),
     "assessment_timeout": (504, True, "Your answer is still available. Try again."),
     "generation_timeout": (504, True, "Writing the question took too long."),
+    "scan_timeout": (504, True, "Reading the page took too long."),
 }
 # These two always say how many seconds to wait, even if the service doesn't.
 _DEFAULT_WAIT = {"in_progress": 2, "rate_limited": 30}

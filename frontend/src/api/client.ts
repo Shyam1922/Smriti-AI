@@ -5,6 +5,7 @@ import {
   listeningWording,
   questionWording,
   recordingWording,
+  scanWording,
   serverError,
 } from './errors'
 import type {
@@ -21,11 +22,12 @@ import type {
   Opening,
   Page,
   ReviewSummary,
+  ScannedPage,
   SessionInfo,
   Transcript,
 } from './types'
 
-/* One function for each route in contracts/api-contract.md, v0.3 and v0.4. Every failure
+/* One function for each route in contracts/api-contract.md, v0.3, v0.4 and v0.10. Every failure
    is an ApiError. Nothing here retries by itself, because some requests cost
    money: the student decides, and the same activity ID or attempt is sent again. */
 
@@ -36,6 +38,8 @@ const WAIT_FOR_WRITING = 25_000
 const WAIT_FOR_CHECKING = 30_000
 /** A whole book can take this long to send from a phone. */
 const WAIT_FOR_BOOK = 90_000
+/** Sending the picture of a page, and then up to 20 seconds of reading it. */
+const WAIT_FOR_SCAN = 60_000
 
 type Call = {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -52,15 +56,15 @@ async function send<T>(
 ): Promise<T> {
   const headers = new Headers()
   if (activityId) headers.set('X-Activity-ID', activityId)
-  // The browser writes the content type of a recording itself.
-  const isForm = body instanceof FormData
-  if (body && !isForm) headers.set('Content-Type', 'application/json')
+  // The browser writes the content type of a recording or a picture itself.
+  const isFile = body instanceof FormData || body instanceof Blob
+  if (body && !isFile) headers.set('Content-Type', 'application/json')
 
   try {
     const response = await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: isForm ? body : body && JSON.stringify(body),
+      body: isFile ? body : body && JSON.stringify(body),
       signal: AbortSignal.timeout(wait),
     })
     if (!response.ok) throw await serverError(response, wording)
@@ -137,6 +141,17 @@ export const openMissed = (bookId: string, language: string, activityId: string)
     body: { language },
     activityId,
     wait: WAIT_FOR_WRITING,
+  })
+
+/** Turns the picture of one page into text. The language is that of the book. */
+export const readScan = (picture: Blob, language: string, activityId: string) =>
+  json<ScannedPage>({
+    method: 'POST',
+    path: `/scans/pages?language=${encodeURIComponent(language)}`,
+    body: picture,
+    activityId,
+    wait: WAIT_FOR_SCAN,
+    wording: scanWording,
   })
 
 export const setChapterConsent = (allowed: boolean, activityId: string) =>

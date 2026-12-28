@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import { pdfFiles } from './pdf-files.ts'
 import { pdfWorker } from './pdf-worker.ts'
 import { sampleApi } from './sample-api.ts'
 
@@ -10,7 +11,7 @@ export default defineConfig(({ mode }) => {
   const isPractice = mode === 'practice'
   const usesBackend = isPractice || mode === 'backend'
   return {
-    plugins: [react(), tailwindcss(), pdfWorker(), !usesBackend && sampleApi()],
+    plugins: [react(), tailwindcss(), pdfWorker(), pdfFiles(), !usesBackend && sampleApi()],
     worker: { format: 'es', plugins: () => [pdfWorker()] },
     define: isPractice ? { 'import.meta.env.VITE_PRACTICE': 'true' } : {},
     server: {

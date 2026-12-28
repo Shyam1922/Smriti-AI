@@ -19,11 +19,18 @@ CASES = example("errors")["cases"] + [
     for status, code, again, message in re.findall(
         r"^\| (\d{3}) \| (\w+) \| (true|false) \| (.+) \|$", CONTRACT.read_text(encoding="utf-8"), re.M
     )
+] + [
+    # From contract v0.10.
+    {"status": status, "response": {"error": {"code": code, "retryable": again, "message": message, "language": "en"}}}
+    for status, code, again, message in [
+        (413, "image_too_large", False, "Send a smaller picture."),
+        (504, "scan_timeout", True, "Reading the page took too long."),
+    ]
 ]
 SECRET = "my private answer"
 
-# Method, path and a JSON body that works. Together these are all eighteen routes.
-# A recording is not JSON, so test_speech.py has its own tests for that body.
+# Method, path and a JSON body that works. Together these are all nineteen routes.
+# A recording and a picture are not JSON, so test_speech.py and test_scans.py have their own tests.
 ROUTES = [
     ("POST", "/sessions", {}),
     ("DELETE", "/sessions/current", None),
@@ -42,6 +49,7 @@ ROUTES = [
     ("POST", "/attempts", example("partial-answer")["request"]),
     ("POST", "/speech/transcribe", None),
     ("POST", "/speech/synthesize", {"attempt_id": "a1"}),
+    ("POST", "/scans/pages", None),
     ("GET", "/reviews/due", None),
 ]
 WRITES = [route for route in ROUTES if route[0] != "GET"]
@@ -245,7 +253,10 @@ class TestActivityId:
             r
             for r in WRITES
             if r[1]
-            in ("/books", "/books/b1", "/books/seed/missed", "/challenges/q1/replace", "/sessions/current/chapter-consent")
+            in (
+                "/books", "/books/b1", "/books/seed/missed", "/challenges/q1/replace",
+                "/sessions/current/chapter-consent", "/scans/pages",
+            )
         ],
     )
     def test_the_chapter_actions_need_one(self, site, method, path, body):

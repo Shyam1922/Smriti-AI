@@ -5,6 +5,8 @@ import { WarningIcon } from './Status'
 type AddBookProps = {
   /** Gets the words of each page, once the whole PDF has been read. */
   onRead: (name: string, pages: string[]) => void
+  /** Offers to read pictures of the pages instead, where Smriti can do that. */
+  onScan?: ((name: string, file: File, pages: number) => void) | undefined
   /** The PDF that was read before, so going back doesn't lose it. */
   chosen: { name: string; onContinue: () => void } | null
   onPaste: () => void
@@ -15,8 +17,8 @@ const button = 'min-h-12 cursor-pointer rounded-full px-6 wrap-anywhere'
 const otherButton = `${button} border-bottle border-2`
 
 /** The student chooses a PDF, which is read here in the browser, or pastes text on the next screen. */
-export function AddBook({ onRead, chosen, onPaste, status }: AddBookProps) {
-  const reader = usePdfReader(onRead)
+export function AddBook({ onRead, onScan, chosen, onPaste, status }: AddBookProps) {
+  const reader = usePdfReader(onRead, onScan)
   const chooseButton = useRef<HTMLButtonElement>(null)
   const wasReading = useRef(false)
   const isReading = reader.progress !== null
@@ -76,7 +78,9 @@ export function AddBook({ onRead, chosen, onPaste, status }: AddBookProps) {
         </p>
       )}
       <p id="file-help" className="text-soft">
-        Smriti reads the words here in your browser. The file itself isn’t sent anywhere.
+        {onScan
+          ? 'Smriti reads the words here in your browser. If the pages are pictures, it asks you before it sends any of them.'
+          : 'Smriti reads the words here in your browser. The file itself isn’t sent anywhere.'}
       </p>
       <button type="button" onClick={onPaste} className="min-h-12 cursor-pointer self-start underline">
         Paste the text instead
@@ -87,7 +91,7 @@ export function AddBook({ onRead, chosen, onPaste, status }: AddBookProps) {
 }
 
 /** Reads one chosen file at a time, and stops when the student leaves this screen. */
-function usePdfReader(onRead: AddBookProps['onRead']) {
+function usePdfReader(onRead: AddBookProps['onRead'], onScan: AddBookProps['onScan']) {
   const input = useRef<HTMLInputElement>(null)
   const reading = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<{ page: number; total: number } | null>(null)
@@ -101,13 +105,16 @@ function usePdfReader(onRead: AddBookProps['onRead']) {
     reading.current = current
     setProblem('')
     setProgress({ page: 0, total: 0 })
+    const name = file.name.replace(/\.pdf$/i, '').replaceAll('_', ' ').trim() || 'My book'
     try {
       const pages = await readPdf(file, (page, total) => setProgress({ page, total }), current.signal)
-      onRead(file.name.replace(/\.pdf$/i, '').replaceAll('_', ' ').trim() || 'My book', pages)
+      onRead(name, pages)
     } catch (cause) {
       if (current.signal.aborted) return
       if (!(cause instanceof PdfError)) throw cause
-      setProblem(cause.message)
+      // A picture of a page also shows words that its file holds only in a strange way.
+      if (onScan && (cause.code === 'no_text' || cause.code === 'unreadable')) onScan(name, file, cause.pages)
+      else setProblem(cause.message)
     } finally {
       if (reading.current === current) {
         reading.current = null

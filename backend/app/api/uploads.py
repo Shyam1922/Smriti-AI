@@ -1,4 +1,6 @@
-"""Reads the one recording a student uploads. A form with a single file needs no extra package."""
+"""Reads the one recording or page picture a student uploads. A form with a single file needs no extra package."""
+import asyncio
+import time
 from email.message import Message
 from email.parser import BytesHeaderParser
 
@@ -10,6 +12,7 @@ from .services import AudioInput
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 # The form's own lines around the recording. Browsers use about 200 bytes.
 _MAX_EXTRA_BYTES = 4096
+MAX_IMAGE_BYTES = 3 * 1024 * 1024
 
 
 async def read_audio(request: Request) -> AudioInput:
@@ -32,6 +35,28 @@ async def read_audio(request: Request) -> AudioInput:
     if len(data) > MAX_AUDIO_BYTES:
         raise ServiceError("audio_too_large")
     return AudioInput(data, media_type)
+
+
+async def read_image(request: Request, deadline: float) -> bytes:
+    """The body is the JPEG of one page. The service checks what is inside it.
+
+    A slow or stalled upload ends at the request's deadline, before anything is counted or sent on.
+    """
+    media_type = request.headers.get("Content-Type", "").partition(";")[0]
+    if media_type.strip().lower() != "image/jpeg":
+        raise ServiceError("unsupported_media")
+    image = bytearray()
+    try:
+        async with asyncio.timeout(deadline - time.monotonic()):
+            async for chunk in request.stream():
+                image += chunk
+                if len(image) > MAX_IMAGE_BYTES:
+                    raise ServiceError("image_too_large")
+    except TimeoutError:
+        raise ServiceError("scan_timeout") from None
+    if not image:
+        raise ServiceError("invalid_input")
+    return bytes(image)
 
 
 def _only_file(form: bytes, line: bytes) -> tuple[bytes, str]:

@@ -7,7 +7,8 @@ import { Home } from './components/Home'
 import { Missed } from './components/Missed'
 import { Reader, type BookPage } from './components/Reader'
 import { Recall } from './components/Recall'
-import { EMPTY_DRAFT, type BookDraft } from './lib/bookDraft'
+import { ScanPages } from './components/ScanPages'
+import { EMPTY_DRAFT, scanKey, type BookDraft, type Scan } from './lib/bookDraft'
 import type { IdeaStatus } from './lib/evidence'
 import type { Shelf } from './lib/shelf'
 
@@ -22,7 +23,7 @@ const swatches = [
 
 type HomeSample = { name: string; shelf: Shelf }
 type MissedSample = { name: string; missed: MissedIdeas; language: string }
-type AddSample = { name: string; added: BookDraft }
+type AddSample = { name: string; added: BookDraft; scanned?: { leftOut: number } }
 
 type ReaderSample = {
   name: string
@@ -292,14 +293,41 @@ const chosenPdf = (pages: string[]): BookDraft => ({
   title: 'Monsoon winds',
   text: '',
   pdf: { name: 'Class 10 Geography, the climate of India', pages },
+  scan: null,
   from: '1',
   to: String(pages.length),
+})
+const scannedPdf = (read: Scan['read'] = {}): BookDraft => ({
+  ...EMPTY_DRAFT,
+  title: 'Monsoon winds',
+  scan: {
+    name: 'Class 10 Geography, old print',
+    // The samples never open it.
+    file: new File([], 'scan.pdf'),
+    total: 24,
+    language: Object.keys(read).length > 0 ? 'en' : '',
+    read,
+    original: '',
+    text: '',
+  },
+  from: '3',
+  to: '8',
 })
 const addSamples: AddSample[] = [
   { name: 'Empty', added: EMPTY_DRAFT },
   { name: 'Pasted text', added: { ...EMPTY_DRAFT, title: 'Monsoon winds', text: monsoonText } },
   { name: 'PDF chosen', added: chosenPdf([`${monsoonText}\n\n${monsoonText}`, monsoonText]) },
   { name: 'Too many pages', added: chosenPdf(Array.from({ length: 400 }, () => monsoonText.repeat(10))) },
+  { name: 'Scanned PDF', added: scannedPdf() },
+  {
+    name: 'Some scans read',
+    added: scannedPdf(Object.fromEntries([3, 4, 6].map((page) => [scanKey('en', page), { text: monsoonText, left_out: 1 }]))),
+  },
+  {
+    name: 'Text of a scan',
+    added: { ...EMPTY_DRAFT, title: 'Monsoon winds', text: monsoonText },
+    scanned: { leftOut: 3 },
+  },
 ]
 
 const missedIdea = (idea_id: string, page: number, excerpt: string, status: IdeaStatus = 'missing') => ({
@@ -369,7 +397,19 @@ function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) 
   const [draft, setDraft] = useState(sample.added)
   const details = { draft, onChange: setDraft, onAdd }
   if (draft.pdf) return <ChoosePages {...details} onRemove={() => setDraft({ ...draft, pdf: null })} />
-  if (draft.text) return <PasteText {...details} />
+  if (draft.text) return <PasteText {...details} {...(sample.scanned && { scanned: sample.scanned })} />
+  if (draft.scan)
+    return (
+      <ScanPages
+        draft={{ ...draft, scan: draft.scan }}
+        onChange={setDraft}
+        languages={['en', 'hi', 'bn', 'gu', 'kn', 'ml', 'mr', 'or', 'pa', 'ta', 'te']}
+        onRead={onAdd}
+        onContinue={onAdd}
+        onRemove={() => setDraft(EMPTY_DRAFT)}
+        reading={null}
+      />
+    )
   return (
     <AddBook
       chosen={null}

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { choosePages, findLastPage, TEXT_LIMIT, TITLE_LIMIT, type BookDraft } from '../lib/bookDraft'
 import { characters, countCharacters } from '../lib/characters'
@@ -27,9 +27,67 @@ const title = 'text-2xl leading-snug font-medium outline-none'
 const field = 'border-bottle mt-2 block w-full rounded-lg border-2 px-4 wrap-anywhere'
 const button = 'min-h-12 cursor-pointer rounded-full px-6'
 
+/** The PDF the student chose. */
+export function ChosenFile({ name, pages, onRemove }: { name: string; pages: number; onRemove: () => void }) {
+  return (
+    <div className="border-edge flex items-center justify-between gap-4 rounded-lg border p-4">
+      <p className="wrap-anywhere">
+        <span className="font-medium">{name}</span>
+        <span className="text-soft block">{pages === 1 ? '1 page' : `${pages} pages`}</span>
+      </p>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${name}`}
+        className="min-h-12 shrink-0 cursor-pointer px-2 underline"
+      >
+        Remove
+      </button>
+    </div>
+  )
+}
+
+type PageRangeProps = {
+  /** The first box, for putting the focus there. */
+  ref: Ref<HTMLInputElement>
+  draft: BookDraft
+  onChange: (draft: BookDraft) => void
+  /** What is wrong with the pages, once it should be shown. */
+  problem: string | false
+  children?: ReactNode
+}
+
+/** Two boxes for the first and the last page. */
+export function PageRange({ ref, draft, onChange, problem, children }: PageRangeProps) {
+  const id = useId()
+  return (
+    <fieldset>
+      <legend className="font-medium">Which pages?</legend>
+      <div className="mt-2 flex items-center gap-3">
+        {(['from', 'to'] as const).map((name) => (
+          <label key={name} className="flex items-center gap-3">
+            {name === 'from' ? 'From' : 'to'}
+            <input
+              ref={name === 'from' ? ref : undefined}
+              inputMode="numeric"
+              autoComplete="off"
+              value={draft[name]}
+              onChange={(event) => onChange({ ...draft, [name]: event.target.value })}
+              aria-invalid={Boolean(problem)}
+              aria-describedby={id}
+              className="border-bottle min-h-12 w-24 rounded-lg border-2 px-4"
+            />
+          </label>
+        ))}
+      </div>
+      <Problem id={id}>{problem}</Problem>
+      {children}
+    </fieldset>
+  )
+}
+
 /** A PDF was read, and the student chooses its pages. */
 export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { onRemove: () => void }) {
-  const id = useId()
   const box = useRef<HTMLInputElement>(null)
   const pages = useMemo(() => draft.pdf?.pages ?? [], [draft.pdf])
   const chosen = useMemo(() => choosePages(draft), [draft])
@@ -58,41 +116,9 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
             <h2 tabIndex={-1} className={title}>
               Add a book
             </h2>
-            <div className="border-edge flex items-center justify-between gap-4 rounded-lg border p-4">
-              <p className="wrap-anywhere">
-                <span className="font-medium">{draft.pdf?.name}</span>
-                <span className="text-soft block">{pages.length === 1 ? '1 page' : `${pages.length} pages`}</span>
-              </p>
-              <button
-                type="button"
-                onClick={onRemove}
-                aria-label={`Remove ${draft.pdf?.name}`}
-                className="min-h-12 shrink-0 cursor-pointer px-2 underline"
-              >
-                Remove
-              </button>
-            </div>
+            <ChosenFile name={draft.pdf?.name ?? ''} pages={pages.length} onRemove={onRemove} />
 
-            <fieldset>
-              <legend className="font-medium">Which pages?</legend>
-              <div className="mt-2 flex items-center gap-3">
-                {(['from', 'to'] as const).map((name) => (
-                  <label key={name} className="flex items-center gap-3">
-                    {name === 'from' ? 'From' : 'to'}
-                    <input
-                      ref={name === 'from' ? box : undefined}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      value={draft[name]}
-                      onChange={(event) => props.onChange({ ...draft, [name]: event.target.value })}
-                      aria-invalid={isShown}
-                      aria-describedby={`${id}-problem`}
-                      className="border-bottle min-h-12 w-24 rounded-lg border-2 px-4"
-                    />
-                  </label>
-                ))}
-              </div>
-              <Problem id={`${id}-problem`}>{isShown && problem}</Problem>
+            <PageRange ref={box} draft={draft} onChange={props.onChange} problem={isShown && problem}>
               {empty > 0 && text.trim() && (
                 <p className="text-soft mt-2">
                   {empty === 1
@@ -100,7 +126,7 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
                     : `${empty} of these pages have no text, so Smriti leaves them out.`}
                 </p>
               )}
-            </fieldset>
+            </PageRange>
 
             {text.trim() && (
               <div>
@@ -123,8 +149,8 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
   )
 }
 
-/** The student pastes text from any book. */
-export function PasteText({ draft, ...props }: BookDetailsProps) {
+/** The student pastes text from any book, or checks the text that was read from pictures of its pages. */
+export function PasteText({ draft, scanned, ...props }: BookDetailsProps & { scanned?: { leftOut: number } }) {
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const { text } = draft
@@ -132,7 +158,7 @@ export function PasteText({ draft, ...props }: BookDetailsProps) {
   const over = length - TEXT_LIMIT
 
   let problem = ''
-  if (!text.trim()) problem = 'Paste some text first.'
+  if (!text.trim()) problem = scanned ? 'Write some text first.' : 'Paste some text first.'
   else if (over > 0) problem = `Shorten the text by ${characters(over)}.`
 
   return (
@@ -140,8 +166,14 @@ export function PasteText({ draft, ...props }: BookDetailsProps) {
       {(showProblem, nameBox) => (
         <>
           <h2 tabIndex={-1} className={title}>
-            Paste the text
+            {scanned ? 'Check the text' : 'Paste the text'}
           </h2>
+          {scanned && (
+            <p>
+              Sarvam AI read this from pictures, so some words can be wrong. Compare it with your book and fix them here.
+              {scanned.leftOut > 0 && ' Tables, pictures, footnotes and page numbers are left out.'}
+            </p>
+          )}
           <div>
             <label htmlFor={`${id}-text`} className="font-medium">
               Text from your book
@@ -246,7 +278,8 @@ function Details({ draft, onChange, onAdd, practice, status, text, problem, onPr
   )
 }
 
-function Problem({ id, children }: { id: string; children: ReactNode }) {
+/** What is wrong with a box. Nothing is drawn while all is well. */
+export function Problem({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} className="mt-2 flex gap-2 font-medium empty:hidden">
       {children && (

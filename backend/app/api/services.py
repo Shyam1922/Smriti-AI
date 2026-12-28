@@ -1,4 +1,4 @@
-"""What the routes need from the services, as signed in the v0.3, v0.4 and v0.9 contracts.
+"""What the routes need from the services, as signed in the v0.3, v0.4, v0.9 and v0.10 contracts.
 
 The real ones are in backend/app/services. Tests use stand-ins with the same methods.
 """
@@ -15,6 +15,7 @@ class Context(Protocol):
     """One request by one student. A service that renews the session moves `expires_at`."""
 
     expires_at: datetime
+    deadline: float  # when the reply must be ready, on the time.monotonic() clock
 
 
 class SessionInfo(Protocol):
@@ -98,6 +99,10 @@ class SpeechService(Protocol):
     async def synthesize(self, ctx: Context, attempt_id: str) -> AudioOutput: ...
 
 
+class ScanService(Protocol):
+    async def read_page(self, ctx: Context, language: str, image: bytes) -> BaseModel: ...
+
+
 class ReviewService(Protocol):
     async def due_reviews(self, ctx: Context) -> BaseModel: ...
 
@@ -109,6 +114,7 @@ class Services(Protocol):
     challenges: ChallengeService
     assessment: AssessmentService
     speech: SpeechService | None  # None, or missing, while voice is not available
+    scans: ScanService | None  # None, or missing, while scanned pages can't be read
     reviews: ReviewService
 
 

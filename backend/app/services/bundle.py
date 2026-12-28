@@ -11,6 +11,7 @@ from .books import BookService, Splitter
 from .challenges import ChallengeService
 from .reading import ReadingService
 from .reviews import ReviewService
+from .scans import ScanService, scans_enabled
 from .sessions import SessionService
 from .speech import SpeechService
 from .store import Store
@@ -27,7 +28,8 @@ class Services:
         """Use offline_demo only with a trusted local checker and a disposable database."""
         store = Store(path, now)
         self.books = BookService(store, split_pages, summaries=not offline_demo and check is ask_sarvam)
-        self.sessions = SessionService(store)
+        self.scans = ScanService(store) if not offline_demo and scans_enabled() else None
+        self.sessions = SessionService(store, scans=self.scans is not None)
         self.reading = ReadingService(store)
         self.challenges = ChallengeService(store, generate=generate, offline_demo=offline_demo)
         self.assessment = AssessmentService(store, check, offline_demo=offline_demo, private_check=private_check)
