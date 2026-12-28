@@ -53,6 +53,8 @@ export type LibraryEntry = {
   kind: 'sample' | 'private'
   bookmark: Bookmark | null
   open_challenges: OpenChallenge[]
+  /** How many ideas the student's last answers missed. Older servers leave it out. */
+  missed?: number
 }
 
 export type Library = {
@@ -62,6 +64,16 @@ export type Library = {
   chapter_processing: boolean | null
   /** Open questions that can still be swapped for another one. */
   replaceable_ids: string[]
+}
+
+export type MissedItem = { page: number; question: string; question_language: string; ideas: AssessedIdea[] }
+
+export type Missed = {
+  book_id: string
+  items: MissedItem[]
+  /** Both are null when it can't be written right now. */
+  summary: string | null
+  summary_language: string | null
 }
 
 export type BookInput = { client_request_id: string; title: string; text: string }

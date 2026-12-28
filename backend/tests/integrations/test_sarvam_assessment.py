@@ -48,6 +48,7 @@ async def test_request_and_feedback(budget):
     for q in payload["questions"].values():
         assert set(q) == {"type", "instructions", "criteria"} and q["type"] == "choice"
         assert set(q["instructions"]) == {"task", "idea", "page"}
+        assert "in any Indian language, English, or a mix." in q["instructions"]["task"]
         assert set(q["criteria"]) == {"covered", "contradicted", "missing", "uncertain"}
     assert [(i.idea_id, i.status) for i in result.ideas] == [("storage", "covered"), ("germination", "missing")]
     assert "offline-placeholder" not in request.content.decode()
@@ -99,6 +100,7 @@ async def test_private_answer_uses_local_ids_and_only_needed_text():
         assert list(payload["questions"]) == ["1", "2"]
         for n, idea in enumerate(submission.ideas, 1):
             about = payload["questions"][str(n)]["instructions"]
+            assert "in any Indian language, English, or a mix." in about["task"]
             assert (about["page"], about["idea"]) == (idea.source, idea.criterion)
             assert all(x not in str(payload) for x in (idea.idea_id, idea.label, idea.hint, idea.hint_hi))
         return httpx.Response(200, json=envelope("contradicted", "uncertain"))

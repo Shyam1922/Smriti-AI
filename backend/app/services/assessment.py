@@ -13,6 +13,8 @@ from ..core.errors import ServiceError
 from ..core.settings import ConfigurationError, load_sarvam_api_key
 from ..database.sample_book import BOOK_ID, matches_checker
 from ..integrations.sarvam.assessment import AssessmentError, assess_seed_answer
+from ..integrations.sarvam.translation import translate_hint
+from ..intelligence.feedback_words import WORDS
 from ..intelligence.assessment import assess, assess_chapter, practice_check
 from ..schemas.assessment import Assessment, ChapterAnswer, ChapterReply, ModelReply, SeedAnswer
 from ..schemas.records import Feedback, IdeaFeedback
@@ -119,8 +121,7 @@ class AssessmentService:
                 raise ServiceError("unavailable")
 
         try:
-            # Look again just before the answer leaves the app.
-            def authorize(visit: Visit) -> SecretStr | None:
+            def check_dispatch(visit: Visit) -> None:
                 _require_permission(visit)
                 validate(visit)
                 if ctx.deadline <= time.monotonic() or not visit.db.execute(
@@ -129,6 +130,9 @@ class AssessmentService:
                     (visit.session_id, client_request_id, claim, visit.now),
                 ).fetchone():
                     raise ServiceError("assessment_timeout")
+
+            def authorize(visit: Visit) -> SecretStr | None:
+                check_dispatch(visit)
                 if checker is checking_is_off:
                     raise ServiceError("unavailable")
                 try:
@@ -143,6 +147,31 @@ class AssessmentService:
             submission = (private.model_copy(update={"feedback_language": feedback_language}) if private
                           else SeedAnswer(answer=answer, feedback_language=feedback_language))
             judged = await self._ask(submission, ctx.deadline - time.monotonic(), key)
+
+            if (private and key is not None and not self._offline_demo
+                    and feedback_language in WORDS and judged.result == "partial"):
+                # The local hint is already safe to save. Leave time for the final transaction.
+                cutoff = ctx.deadline - 0.5
+
+                def authorize_hint(visit: Visit) -> bool:
+                    check_dispatch(visit)
+                    if time.monotonic() >= cutoff:
+                        return False
+                    reserve(visit)
+                    return True
+
+                try:
+                    allowed = await self._store.visit(ctx, authorize_hint)
+                except ServiceError as error:
+                    if error.code != "rate_limited":
+                        raise
+                    allowed = False
+                if allowed:
+                    hint = next(idea.hint for idea, mark in zip(private.ideas, judged.ideas, strict=True)
+                                if mark.status != "covered")
+                    translated = await translate_hint(hint, feedback_language, key, cutoff - time.monotonic())
+                    if translated:
+                        judged = judged.model_copy(update={"hint": translated})
 
             def commit(v):
                 validate(v)

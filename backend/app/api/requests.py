@@ -67,6 +67,10 @@ def _plain(text: str, allowed: str = "", refused: str = "") -> str:
     return text
 
 
+class MissedInput(Input):
+    language: str
+
+
 class BookmarkInput(Input):
     page: int
 

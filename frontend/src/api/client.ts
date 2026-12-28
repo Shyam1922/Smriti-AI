@@ -17,6 +17,7 @@ import type {
   Consent,
   Feedback,
   Library,
+  Missed,
   Opening,
   Page,
   ReviewSummary,
@@ -127,6 +128,16 @@ export const addBook = (book: BookInput) =>
 
 export const deleteBook = (bookId: string, activityId: string) =>
   send({ method: 'DELETE', path: `/books/${encodeURIComponent(bookId)}`, activityId }, async () => undefined)
+
+/** Shows text from the book, so the server first notes that for every open question in the list. */
+export const openMissed = (bookId: string, language: string, activityId: string) =>
+  json<Missed>({
+    method: 'POST',
+    path: `/books/${encodeURIComponent(bookId)}/missed`,
+    body: { language },
+    activityId,
+    wait: WAIT_FOR_WRITING,
+  })
 
 export const setChapterConsent = (allowed: boolean, activityId: string) =>
   json<{ chapter_processing: boolean }>({

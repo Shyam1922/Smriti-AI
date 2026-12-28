@@ -11,7 +11,7 @@ from pathlib import Path
 _APP_ID = 0x534D5254  # SMRT
 _DIRECTORY = Path(__file__).resolve().parents[2] / "migrations"
 _MIGRATIONS = (_DIRECTORY / "001_initial.sql", _DIRECTORY / "002_usage.sql", _DIRECTORY / "003_voice_requests.sql",
-               _DIRECTORY / "004_chapters.sql")
+               _DIRECTORY / "004_chapters.sql", _DIRECTORY / "005_missed.sql")
 
 
 class SchemaError(RuntimeError):

@@ -1,4 +1,4 @@
-"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4 and v0.9. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
@@ -12,6 +12,7 @@ from .requests import (
     ChapterInput,
     ConsentInput,
     IdentifiedCall,
+    MissedInput,
     NoInput,
     SourceViewInput,
     StudentCall,
@@ -78,6 +79,13 @@ async def add_book(call: IdentifiedCall) -> Response:
 async def delete_book(call: IdentifiedCall, book_id: str) -> Response:
     await call.services.books.delete_book(call.ctx, book_id)
     return call.reply_empty()
+
+
+@router.post("/books/{book_id}/missed")
+async def open_missed(call: IdentifiedCall, book_id: str) -> Response:
+    """Shows book text, so the service notes that like any other look at the book."""
+    body = await read_json(call.request, MissedInput)
+    return call.reply(await call.services.books.open_missed(call.ctx, book_id, body.language))
 
 
 @router.get("/reader/open")

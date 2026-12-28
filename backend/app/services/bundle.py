@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..integrations.sarvam.speech import SarvamSpeech
-from .assessment import AssessmentService, Checker
+from .assessment import AssessmentService, Checker, ask_sarvam
 from .books import BookService, Splitter
 from .challenges import ChallengeService
 from .reading import ReadingService
@@ -26,7 +26,7 @@ class Services:
     ):
         """Use offline_demo only with a trusted local checker and a disposable database."""
         store = Store(path, now)
-        self.books = BookService(store, split_pages)
+        self.books = BookService(store, split_pages, summaries=not offline_demo and check is ask_sarvam)
         self.sessions = SessionService(store)
         self.reading = ReadingService(store)
         self.challenges = ChallengeService(store, generate=generate, offline_demo=offline_demo)

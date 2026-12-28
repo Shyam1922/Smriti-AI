@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { Library, LibraryEntry, OpenChallenge } from './api/types'
+import type { Library, LibraryEntry, Missed as MissedIdeas, MissedItem, OpenChallenge } from './api/types'
 import { AddBook } from './components/AddBook'
 import { ChoosePages, PasteText } from './components/BookDetails'
 import { Feedback, type FeedbackResult } from './components/Feedback'
 import { Home } from './components/Home'
+import { Missed } from './components/Missed'
 import { Reader, type BookPage } from './components/Reader'
 import { Recall } from './components/Recall'
 import { EMPTY_DRAFT, type BookDraft } from './lib/bookDraft'
@@ -20,6 +21,7 @@ const swatches = [
 ]
 
 type HomeSample = { name: string; shelf: Shelf }
+type MissedSample = { name: string; missed: MissedIdeas; language: string }
 type AddSample = { name: string; added: BookDraft }
 
 type ReaderSample = {
@@ -263,6 +265,10 @@ const homeSamples: HomeSample[] = [
       nextReview: inMinutes(-5),
     },
   },
+  {
+    name: 'Ideas missed',
+    shelf: { library: library({ ...seedOpen, missed: 1 }, { ...monsoon, missed: 3 }), reviews: [], nextReview: inMinutes(10) },
+  },
   { name: 'Saved page is hidden', shelf: { library: library(savedOn(seedOpen, 2)), reviews: [], nextReview: null } },
   {
     name: 'Five books',
@@ -296,15 +302,68 @@ const addSamples: AddSample[] = [
   { name: 'Too many pages', added: chosenPdf(Array.from({ length: 400 }, () => monsoonText.repeat(10))) },
 ]
 
+const missedIdea = (idea_id: string, page: number, excerpt: string, status: IdeaStatus = 'missing') => ({
+  idea_id,
+  status,
+  evidence: { page, start: 0, end: Array.from(excerpt).length, excerpt },
+})
+const missedItems: MissedItem[] = [
+  {
+    page: 1,
+    question: 'What heats up faster than the sea in summer? What does the moist air bring?',
+    question_language: 'en',
+    ideas: [missedIdea('i1', 1, 'In summer, land heats up faster than the sea.')],
+  },
+  {
+    page: 3,
+    question: 'What forces the air to climb? Why is Pune drier than Mumbai?',
+    question_language: 'en',
+    ideas: [
+      missedIdea('i2', 3, 'The mountains force the air to climb.', 'contradicted'),
+      missedIdea('i3', 3, 'Places east of the Ghats lie in a rain shadow.'),
+    ],
+  },
+]
+const threeMissed: MissedSample = {
+  name: 'Three ideas',
+  language: 'en',
+  missed: {
+    book_id: 'b1',
+    summary_language: 'en',
+    items: missedItems,
+    summary:
+      'Land warms faster than the sea, so moist sea air moves in. The mountains push this air up, and it drops its rain on their western side. The eastern side stays drier.',
+  },
+}
+const missedSamples: MissedSample[] = [
+  threeMissed,
+  {
+    name: 'Summary in Hindi',
+    language: 'hi',
+    missed: {
+      ...threeMissed.missed,
+      summary_language: 'hi',
+      summary: 'गर्मियों में ज़मीन समुद्र से जल्दी गर्म होती है। पहाड़ हवा को ऊपर धकेलते हैं, इसलिए उनके पूर्व में कम बारिश होती है।',
+    },
+  },
+  { ...threeMissed, name: 'Summary fails', missed: { ...threeMissed.missed, summary: null, summary_language: null } },
+  {
+    ...threeMissed,
+    name: 'All remembered now',
+    missed: { ...threeMissed.missed, items: [], summary: null, summary_language: null },
+  },
+]
+
 const sampleGroups = [
   { title: 'Your books', samples: homeSamples },
   { title: 'Add a book', samples: addSamples },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
   { title: 'Feedback screen', samples: feedbackSamples },
+  { title: 'What you missed', samples: missedSamples },
 ]
 
-type Sample = HomeSample | AddSample | ReaderSample | RecallSample | FeedbackSample
+type Sample = HomeSample | AddSample | ReaderSample | RecallSample | FeedbackSample | MissedSample
 
 function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) {
   const [draft, setDraft] = useState(sample.added)
@@ -391,7 +450,15 @@ export function Samples() {
             onRead={(_, page) => setPressed(`Read page ${page}`)}
             onTry={() => setPressed('Try it')}
             onDelete={() => setPressed('Delete')}
+            onMissed={() => setPressed('What you missed in this book')}
             onAdd={() => setPressed('Add a book')}
+          />
+        ) : 'missed' in selected ? (
+          <Missed
+            book={monsoon.book}
+            missed={selected.missed}
+            language={selected.language}
+            onAsk={(page) => setPressed(`Ask me again about page ${page}`)}
           />
         ) : 'added' in selected ? (
           <SampleAdd key={selected.name} sample={selected} onAdd={() => setPressed('Ask me questions')} />

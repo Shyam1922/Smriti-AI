@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
-from .assessment import Status
+from .assessment import FeedbackLanguage, Status
 
 
 class Record(BaseModel):
@@ -130,7 +130,28 @@ class ChapterConsent(Record):
     chapter_processing: StrictBool
 
 
+class MissedIdea(Record):
+    idea_id: str
+    status: Literal["missing", "contradicted"]
+    evidence: Evidence | None
+
+
+class MissedItem(Record):
+    page: int
+    question: str
+    question_language: str
+    ideas: tuple[MissedIdea, ...]
+
+
+class Missed(Record):
+    book_id: str
+    items: tuple[MissedItem, ...]
+    summary: str | None
+    summary_language: FeedbackLanguage | None
+
+
 class LibraryEntry(Record):
+    missed: int = Field(ge=0, default=0)
     book: Book
     kind: Literal["sample", "private"]
     bookmark: Bookmark | None

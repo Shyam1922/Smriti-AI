@@ -88,7 +88,8 @@ test('a chapter follows the approved steps, apart from the words of its question
   answer('POST', '/sessions')
   answer('PUT', '/sessions/current/consent', { text_assessment: true, speech: false })
 
-  const ownWords = new Set(['question', 'message', 'hint', 'idea_id', 'attempt_id', 'language'])
+  // The number of missed ideas came after these examples.
+  const ownWords = new Set(['question', 'message', 'hint', 'idea_id', 'attempt_id', 'language', 'missed'])
   const withoutWords = (value: unknown): unknown =>
     JSON.parse(JSON.stringify(value ?? null), (key, item) => {
       if (ownWords.has(key)) return undefined

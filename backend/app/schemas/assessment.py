@@ -3,6 +3,8 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+FeedbackLanguage = Literal["en", "hi", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te"]
+FEEDBACK_LANGUAGES = get_args(FeedbackLanguage)
 IdeaID = Literal["storage", "germination"]
 IDEA_ORDER = get_args(IdeaID)  # page order
 Status = Literal["covered", "missing", "contradicted", "uncertain"]
@@ -14,7 +16,7 @@ class StrictRecord(BaseModel):
 
 class SeedAnswer(StrictRecord):
     answer: str = Field(min_length=1, max_length=10_000, repr=False)
-    feedback_language: Literal["en", "hi"] = "en"
+    feedback_language: FeedbackLanguage = "en"
 
     @field_validator("answer")
     @classmethod
@@ -68,7 +70,7 @@ class IdeaMessage(ChapterJudgment):
 
 
 class Assessment(StrictRecord):
-    language: Literal["en", "hi"]
+    language: FeedbackLanguage
     result: Literal["complete", "partial", "uncertain"]
     ideas: tuple[IdeaMessage, IdeaMessage]
     hint: str | None

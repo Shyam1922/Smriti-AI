@@ -170,11 +170,29 @@ test('nothing remembered is said plainly in Hindi too', () => {
   expect(screen.getByRole('heading', { name: 'अभी कोई बात याद नहीं आई' })).toBeInTheDocument()
 })
 
+test.each([
+  ['bn', 'বাদ পড়েছে', '2টির মধ্যে 1টি কথা মনে আছে', 'ইঙ্গিত'],
+  ['gu', 'રહી ગયું', 'તમને 2 માંથી 1 વાત યાદ રહી', 'સંકેત'],
+  ['kn', 'ಬಿಟ್ಟುಹೋಗಿದೆ', 'ನಿಮಗೆ 2 ರಲ್ಲಿ 1 ವಿಷಯ ನೆನಪಿದೆ', 'ಸುಳಿವು'],
+  ['ml', 'വിട്ടുപോയി', '2 കാര്യങ്ങളിൽ 1 എണ്ണം നിങ്ങൾ ഓർത്തു', 'സൂചന'],
+  ['mr', 'राहून गेले', 'तुम्हाला 2 पैकी 1 गोष्ट आठवली', 'सूचना'],
+  ['or', 'ଛାଡ଼ିଯାଇଛି', '2ଟିରୁ 1ଟି କଥା ମନେ ଅଛି', 'ସୂଚନା'],
+  ['pa', 'ਰਹਿ ਗਿਆ', 'ਤੁਹਾਨੂੰ 2 ਵਿੱਚੋਂ 1 ਗੱਲ ਯਾਦ ਰਹੀ', 'ਇਸ਼ਾਰਾ'],
+  ['ta', 'விடுபட்டது', '2 கருத்துகளில் 1 நினைவில் உள்ளது', 'குறிப்பு'],
+  ['te', 'వదిలేశారు', 'మీకు 2లో 1 విషయం గుర్తుంది', 'సూచన'],
+])('feedback in "%s" has its own label, heading and hint', (language, label, heading, hint) => {
+  show(sample('missing', { language }))
+
+  expect(screen.getByRole('heading', { name: heading })).toHaveAttribute('lang', language)
+  expect(screen.getByText(label)).toHaveAttribute('lang', language)
+  expect(screen.getByText(hint)).toHaveAttribute('lang', language)
+})
+
 test('a language without its own words here keeps English labels, marked as English', () => {
-  show(sample('missing', { language: 'ta' }))
+  show(sample('missing', { language: 'ur' }))
 
   expect(screen.getByText('Missing')).toHaveAttribute('lang', 'en')
-  expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'ta')
+  expect(screen.getByText('You explained storage.')).toHaveAttribute('lang', 'ur')
 })
 
 test('the next review is shown when one is planned', () => {

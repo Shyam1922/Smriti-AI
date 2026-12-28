@@ -22,6 +22,7 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
     'First visit: Remember what you read (no text)',
     'Question left open: Welcome back (no text)',
     'Two reviews due: Welcome back (no text)',
+    'Ideas missed: Welcome back (no text)',
     'Saved page is hidden: Welcome back (no text)',
     'Five books: Welcome back (no text)',
     'Empty: Add a book (no text)',
@@ -44,6 +45,10 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
     'Unclear answer: Part of your answer isn’t clear yet (text)',
     'Bad position: You remembered 1 of 2 ideas (no text)',
     'Hindi feedback: आपको 2 में से 1 बात याद रही (text)',
+    'Three ideas: What you missed (no text)',
+    'Summary in Hindi: What you missed (no text)',
+    'Summary fails: What you missed (no text)',
+    'All remembered now: What you missed (no text)',
   ])
 })
 

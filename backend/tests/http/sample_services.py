@@ -137,6 +137,13 @@ class SampleServices:
         ctx.chapters.clear()
         self._renew(ctx)
 
+    async def open_missed(self, ctx, book_id, language):
+        self._called("open_missed", book_id, language)
+        if book_id != "seed":
+            raise ServiceError("not_found")
+        self._renew(ctx)
+        return Record(book_id=book_id, items=[], summary=None, summary_language=None)
+
     async def replace_challenge(self, ctx, challenge_id):
         self._called("replace_challenge", challenge_id)
         created = ctx.activity_id not in ctx.replacements

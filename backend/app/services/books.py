@@ -9,8 +9,9 @@ from shutil import disk_usage
 
 from ..core.errors import ServiceError
 from ..database.sample_book import BOOK_ID
-from ..schemas.records import Book, Bookmark, ChapterInput, Library, LibraryEntry, OpenChallenge
+from ..schemas.records import Book, Bookmark, ChapterInput, Library, LibraryEntry, Missed, OpenChallenge
 from .chapter_state import bind, bound_action, finish, owned, permissions, replaceable, select_book
+from .missed import counts, open_missed
 from .store import Context, Store
 
 Splitter = Callable[[str], list[list[str]]]
@@ -48,6 +49,7 @@ class BookGrant:
 
 def library(v):
     entries, eligible = [], []
+    missed = counts(v)
     rows = v.db.execute(
         "SELECT b.* FROM books b LEFT JOIN private_books p USING(book_id)"
         " LEFT JOIN last_used l ON l.book_id=b.book_id AND l.session_id=?"
@@ -62,18 +64,23 @@ def library(v):
             " JOIN questions USING(question_id) WHERE session_id=? AND book_id=? AND NOT closed ORDER BY page", key,
         ))
         eligible.extend(q.challenge_id for q in questions if replaceable(v, q.challenge_id))
-        entries.append(LibraryEntry(book=Book(**book), kind="sample" if book["book_id"] == BOOK_ID else "private",
+        entries.append(LibraryEntry(book=Book(**book), missed=missed.get(book["book_id"], 0),
+                                    kind="sample" if book["book_id"] == BOOK_ID else "private",
                                     bookmark=mark and Bookmark(**mark), open_challenges=questions))
     return Library(books=entries, chapter_processing=permissions(v)[0], replaceable_ids=sorted(eligible))
 
 
 class BookService:
-    def __init__(self, store: Store, split_pages: Splitter | None):
+    def __init__(self, store: Store, split_pages: Splitter | None, *, summaries=False):
+        self.summaries = summaries
         self.store = store
         self.split = split_pages
 
     async def list_books(self, ctx: Context) -> Library:
         return await self.store.visit(ctx, library, write=False)
+
+    async def open_missed(self, ctx: Context, book_id: str, language: str) -> Missed:
+        return await open_missed(self.store, ctx, book_id, language, self.summaries)
 
     async def add_book(self, ctx: Context, client_request_id: str, title: str, text: str) -> BookGrant:
         try:

@@ -72,7 +72,8 @@ class RealSite(Site):
                 self.ids.setdefault(case["response"][key], body[key])
         actual, expected = self.translate(body), self.translate(case["response"])
         if "feedback_languages" in expected:
-            expected["feedback_languages"] = ["en", "hi"]  # the examples are from v0.3, and v0.7 added Hindi
+            # The examples are from v0.3. Later versions added Hindi and nine more languages.
+            expected["feedback_languages"] = ["en", "hi", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te"]
         if name in OWN_WORDS:
             for reply in (actual, expected):
                 assert reply.pop("hint")

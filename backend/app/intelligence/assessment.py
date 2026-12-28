@@ -1,5 +1,6 @@
 """Turn validated judgments into safe localized feedback before evidence and scheduling."""
 from ..schemas.assessment import IDEA_ORDER, Assessment, ChapterAnswer, ChapterReply, IdeaMessage, ModelReply
+from .feedback_words import WORDS
 from .generation import FALLBACK_HI, tokens
 
 _HI = {
@@ -14,6 +15,7 @@ _HINTS_HI = {
 }
 _CLARIFY = {
     "en": "Can you explain the unclear part in different words?",
+    **{tag: words["clarify"] for tag, words in WORDS.items()},
     "hi": "क्या आप इस हिस्से को दूसरे शब्दों में समझा सकते हैं?",
 }
 
@@ -41,7 +43,7 @@ def assess(reply: ModelReply, language: str = "en") -> Assessment:
     statuses = {item.idea_id: item.status for item in reply.ideas}
     ideas = tuple(
         IdeaMessage(idea_id=key, status=statuses[key],
-                    message=(_HI if language == "hi" else _MESSAGES[key])[statuses[key]])
+                    message=WORDS.get(language, _HI if language == "hi" else _MESSAGES[key])[statuses[key]])
         for key in IDEA_ORDER
     )
     if "uncertain" in statuses.values():
@@ -52,7 +54,7 @@ def assess(reply: ModelReply, language: str = "en") -> Assessment:
         hint = None
     else:
         result = "partial"
-        hints = _HINTS_HI if language == "hi" else _HINTS
+        hints = WORDS.get(language, _HINTS_HI if language == "hi" else _HINTS)
         hint = next(hints[key] for key in IDEA_ORDER if statuses[key] != "covered")
     return Assessment(
         language=language, result=result, ideas=ideas, hint=hint, retry_allowed=result != "complete"
@@ -69,7 +71,7 @@ def assess_chapter(submission: ChapterAnswer, reply: ChapterReply) -> Assessment
     hint = None
     for idea in submission.ideas:
         status = statuses[idea.idea_id]
-        message = _HI[status] if language == "hi" else {
+        message = WORDS.get(language, _HI)[status] if language != "en" else {
             "covered": f"You explained {idea.label}.",
             "missing": "This idea is missing.",
             "contradicted": "This part doesn't match your page.",
@@ -77,7 +79,10 @@ def assess_chapter(submission: ChapterAnswer, reply: ChapterReply) -> Assessment
         }[status]
         messages.append(IdeaMessage(idea_id=idea.idea_id, status=status, message=message))
         if status != "covered" and hint is None:
-            hint = (idea.hint_hi or FALLBACK_HI) if language == "hi" else idea.hint
+            if language in WORDS:
+                hint = WORDS[language]["fallback"]
+            else:
+                hint = (idea.hint_hi or FALLBACK_HI) if language == "hi" else idea.hint
     result = "partial" if hint else "complete"
     if "uncertain" in statuses.values():
         result = "uncertain"

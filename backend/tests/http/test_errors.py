@@ -22,7 +22,7 @@ CASES = example("errors")["cases"] + [
 ]
 SECRET = "my private answer"
 
-# Method, path and a JSON body that works. Together these are all seventeen routes.
+# Method, path and a JSON body that works. Together these are all eighteen routes.
 # A recording is not JSON, so test_speech.py has its own tests for that body.
 ROUTES = [
     ("POST", "/sessions", {}),
@@ -33,6 +33,7 @@ ROUTES = [
     ("GET", "/books", None),
     ("POST", "/books", {**CHAPTER_STEPS["created"]["request"], "client_request_id": "r1"}),
     ("DELETE", "/books/b1", None),
+    ("POST", "/books/seed/missed", {"language": "ta"}),
     ("GET", "/books/seed/pages/1", None),
     ("PUT", "/bookmarks/seed", {"page": 2}),
     ("POST", "/challenges", {"book_id": "seed", "page": 2, "review_of": None}),
@@ -240,7 +241,12 @@ class TestActivityId:
 
     @pytest.mark.parametrize(
         ("method", "path", "body"),
-        [r for r in WRITES if r[1] in ("/books", "/books/b1", "/challenges/q1/replace", "/sessions/current/chapter-consent")],
+        [
+            r
+            for r in WRITES
+            if r[1]
+            in ("/books", "/books/b1", "/books/seed/missed", "/challenges/q1/replace", "/sessions/current/chapter-consent")
+        ],
     )
     def test_the_chapter_actions_need_one(self, site, method, path, body):
         site.start()

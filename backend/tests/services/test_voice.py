@@ -12,6 +12,7 @@ from backend.app.api.services import AudioInput
 from backend.app.core.errors import ServiceError
 from backend.app.integrations.sarvam.speech import SarvamSpeech
 from backend.app.main import create_app
+from backend.app.schemas.assessment import FEEDBACK_LANGUAGES
 from backend.app.schemas.records import Transcript
 from backend.app.services.bundle import Services
 from backend.app.services.recordings import SECOND, recording, wav
@@ -47,7 +48,7 @@ def requests(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("language", ["en", "hi"])
+@pytest.mark.parametrize("language", FEEDBACK_LANGUAGES)
 async def test_voice_round_trip(world, requests, monkeypatch, language):
     monkeypatch.setenv("SMRITI_LIVE_SPEECH", "1")
     world.services = Services(world.path, world.check, lambda: world.now)
@@ -57,7 +58,7 @@ async def test_voice_round_trip(world, requests, monkeypatch, language):
         transport=httpx.ASGITransport(app=app), base_url=origin + "/api/v1/", headers={"Origin": origin}
     ) as client:
         session = await client.post("sessions", json={})
-        assert session.json()["feedback_languages"] == ["en", "hi"]
+        assert session.json()["feedback_languages"] == list(FEEDBACK_LANGUAGES)
         files = {"audio": ("private-name.wav", SOUND, "audio/wav")}
         denied = await client.post("speech/transcribe", files=files)
         assert denied.status_code == 403 and not requests
@@ -98,7 +99,7 @@ async def test_voice_round_trip(world, requests, monkeypatch, language):
         payload = json.loads(requests[-1].content)
         assert payload == {
             "text": " ".join([i["message"] for i in grade["ideas"]] + [grade["hint"]]),
-            "model": "bulbul:v3", "language_code": f"{language}-IN", "output_audio_codec": "wav", "speech_sample_rate": 16000,
+            "model": "bulbul:v3", "language_code": ("od-IN" if language == "or" else f"{language}-IN"), "output_audio_codec": "wav", "speech_sample_rate": 16000,
         }
 
 

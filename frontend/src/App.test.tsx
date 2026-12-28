@@ -136,7 +136,8 @@ test('the real app says what goes to Sarvam and how long Smriti keeps it, and ne
   expect(screens['first permission']).toContain('Smriti uses Sarvam AI for this, so what you allow here is sent to them.')
   expect(screens['changed permission']).toContain('Can Smriti use Sarvam AI for you?')
   for (const words of [screens['first permission'], screens['changed permission']]) {
-    expect(words).toContain('Sends your answer and the part of the book it is about.')
+    expect(words).toContain('Sends your answer and the part of the book it is about. A hint may be sent too')
+    expect(words).toContain('sentences you missed, to write a short summary')
     expect(words).toContain('We are still confirming how long Sarvam AI keeps this data.')
   }
   for (const name of ['first permission', 'changed permission', 'add', 'data']) expect(screens[name]).toContain('14 days')

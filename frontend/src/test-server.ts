@@ -43,6 +43,14 @@ export function connectTestServer() {
       faults.set(route, () => new Response(JSON.stringify(body), { status }))
     },
 
+    /** The next request with this route is answered as usual, but with this change to its reply. */
+    changeOnce(route: string, change: (body: Record<string, unknown>) => unknown) {
+      faults.set(route, async (reply) => {
+        const response = reply()
+        return new Response(JSON.stringify(change(await response.json())), { status: response.status })
+      })
+    },
+
     /** The next request with this route gets an approved error, and changes nothing. */
     refuseOnce(route: string, code: string, headers: Record<string, string> = {}) {
       const { status, body } = approvedError(code)

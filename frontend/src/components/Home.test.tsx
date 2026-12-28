@@ -35,12 +35,13 @@ const due = (book_id: string, page: number): DueReview => ({
 function show(books: LibraryEntry[], reviews: DueReview[] = [], nextReview: string | null = null) {
   const onAnswer = vi.fn<(bookId: string, page: number) => void>()
   const onRead = vi.fn<(bookId: string, page: number) => void>()
+  const onMissed = vi.fn<(book: Book) => void>()
   const onDelete = vi.fn<(book: Book) => void>()
   const onAdd = vi.fn<() => void>()
   const onTry = vi.fn<(book: Book) => void>()
   const library = { books, chapter_processing: null, replaceable_ids: [] }
-  render(<Home shelf={{ library, reviews, nextReview }} greeting {...{ onAnswer, onRead, onTry, onDelete, onAdd }} />)
-  return { user: userEvent.setup(), onAnswer, onRead, onTry, onDelete, onAdd }
+  render(<Home shelf={{ library, reviews, nextReview }} greeting {...{ onAnswer, onRead, onTry, onDelete, onMissed, onAdd }} />)
+  return { user: userEvent.setup(), onAnswer, onRead, onTry, onDelete, onMissed, onAdd }
 }
 
 const buttons = () => screen.getAllByRole('button').map(({ textContent }) => textContent)
@@ -147,4 +148,13 @@ test('a later review shows its time, and each text keeps its language', () => {
   show([{ ...seed, open_challenges: [open('seed', 2)] }], [], later)
   expect(screen.getByText(/^Next review: tomorrow at/)).toBeInTheDocument()
   expect(screen.getByText('बीज 2 क्यों?')).toHaveAttribute('lang', 'hi')
+})
+
+test('a book says how many ideas were missed, and only when there are some', async () => {
+  const { user, onMissed } = show([{ ...winds, missed: 2 }, { ...seed, missed: 0 }])
+  const [only, ...others] = screen.getAllByRole('button', { name: /^What you missed/ })
+  expect(others).toEqual([])
+  expect(only).toHaveTextContent('What you missed in this book (2)')
+  await user.click(only!)
+  expect(onMissed.mock.calls).toEqual([[winds.book]])
 })

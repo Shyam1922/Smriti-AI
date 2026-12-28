@@ -1,4 +1,4 @@
-"""What the routes need from the services, as signed in the v0.3 and v0.4 service contracts.
+"""What the routes need from the services, as signed in the v0.3, v0.4 and v0.9 contracts.
 
 The real ones are in backend/app/services. Tests use stand-ins with the same methods.
 """
@@ -64,6 +64,7 @@ class BookService(Protocol):
     async def list_books(self, ctx: Context) -> BaseModel: ...
     async def add_book(self, ctx: Context, client_request_id: str, title: str, text: str) -> BookGrant: ...
     async def delete_book(self, ctx: Context, book_id: str) -> None: ...
+    async def open_missed(self, ctx: Context, book_id: str, language: str) -> BaseModel: ...
 
 
 class ReadingService(Protocol):

@@ -98,6 +98,9 @@ async def test_scenarios(world, monkeypatch, branch):
                 ids.update(a1=got["attempt_id"], root=got["ideas"][0]["idea_id"], stem=got["ideas"][1]["idea_id"])
             if name.startswith("read-only") and active == "page":
                 return
+            if "books" in expected:
+                # Both frozen library examples precede the first assessment.
+                expected = {**expected, "books": [dict(book, missed=0) for book in expected["books"]]}
             if active == "two-due":
                 expected = {**expected, "due_reviews": sorted(expected["due_reviews"], key=lambda d: ids[d["challenge_id"]])}
             for field in ("assessed_at", "next_review_at"):

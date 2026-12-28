@@ -71,7 +71,7 @@ export function Permission({
         )}
         <Choice
           label="Check my written answers"
-          help={practice?.permission.answers ?? 'Sends your answer and the part of the book it is about.'}
+          help={practice?.permission.answers ?? 'Sends your answer and the part of the book it is about. A hint may be sent too, to translate it into your language, and sentences you missed, to write a short summary.'}
           checked={text}
           onChange={setText}
         />

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { ApiError, partWording, type ErrorCode } from '../api/errors'
-import type { Book, Challenge, Consent, Feedback as Result, OpenChallenge, Page } from '../api/types'
+import type { Book, Challenge, Consent, Feedback as Result, Missed as MissedIdeas, OpenChallenge, Page } from '../api/types'
 import { EMPTY_DRAFT, TITLE_LIMIT } from '../lib/bookDraft'
 import { answerLanguage } from '../lib/answerLanguage'
 import { ANSWER_LIMIT, countCharacters } from '../lib/characters'
 import { cleanTitle } from '../lib/cleanText'
 import { forgetDrafts, keepDraft, keptDraft } from '../lib/draft'
+import { forgetLanguage, keepLanguage, lastLanguage } from '../lib/lastLanguage'
 import type { Practice } from '../lib/practice'
 import { findEntry, findQuestion, isFirstVisit, mustStayHidden, type Shelf } from '../lib/shelf'
 import { useTrail } from '../lib/useTrail'
@@ -16,6 +17,7 @@ import { Feedback } from './Feedback'
 import { Header } from './Header'
 import { HiddenPage } from './HiddenPage'
 import { Home } from './Home'
+import { Missed } from './Missed'
 import { Permission, type Choices } from './Permission'
 import { Reader } from './Reader'
 import { Recall } from './Recall'
@@ -140,6 +142,7 @@ type Screen =
   | 'recall'
   | 'permission'
   | 'feedback'
+  | 'missed'
   | 'data'
   | 'delete'
 
@@ -148,6 +151,7 @@ const ADDING: Screen[] = ['add', 'paste', 'pages']
 
 const HEARING = 'Writing down what you said…'
 const CHECKING = 'Checking your answer…'
+const SUMMARISING = 'Collecting what you missed. This can take up to 20 seconds…'
 const WRITING = 'Writing a question for you. This can take up to 20 seconds…'
 
 /** Parts of one recording that are sent at the same time. */
@@ -213,6 +217,8 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const [result, setResult] = useState<Result | null>(null)
   /** The next page that can have a question, or null. */
   const [nextPage, setNextPage] = useState<number | null>(null)
+  /** What the student missed in one book, as last opened. */
+  const [missed, setMissed] = useState<{ found: MissedIdeas; language: string } | null>(null)
   const [askedFor, setAskedFor] = useState<AskedFor | null>(null)
   /** A recording that didn't reach the server, so it can be sent again. */
   const [unsent, setUnsent] = useState<Recorded | null>(null)
@@ -293,7 +299,10 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     } catch (cause) {
       const error = asApiError(cause)
       setProblem(error)
-      if (error.code === 'session_expired') forgetDrafts()
+      if (error.code === 'session_expired') {
+        forgetDrafts()
+        forgetLanguage()
+      }
       if (OUT_OF_DATE.includes(error.code)) void refreshQuietly()
       return false
     } finally {
@@ -482,7 +491,8 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const showNewQuestion = (next: Challenge, bookId: string, number: number) => {
     const isOther = next.challenge_id !== question?.challenge_id
     showQuestion({ ...next, book_id: bookId, page: number })
-    go('recall', [...ADDING, 'permission', ...(isOther ? (['feedback'] as const) : [])])
+    // Back doesn't lead from a question to its answers.
+    go('recall', [...ADDING, 'permission', 'missed', ...(isOther ? (['feedback'] as const) : [])])
     // Only the server knows whether this question can still be replaced.
     void refreshQuietly()
   }
@@ -625,6 +635,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       ])
       setPage(passage)
       setResult(feedback)
+      keepLanguage(feedback.language)
       setNextPage(next?.page ?? null)
       setSound(null)
       // Back doesn't lead to a question that is finished.
@@ -659,10 +670,23 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     if (askedFor.action === 'listen' && choices.speech && result) listen(result.attempt_id, true)
   }
 
+  const openMissed = ({ book_id }: Book) =>
+    act(SUMMARISING, async () => {
+      const language = lastLanguage(opened.feedbackLanguages)
+      const found = await send(`missed ${book_id} ${language}`, (id) => api.openMissed(book_id, language, id))
+      const isListed = ({ book_id: other, page: number }: OpenChallenge) =>
+        other === book_id && found.items.some((item) => item.page === number)
+      setMissed({ found, language })
+      setQuestion((now) => (now && isListed(now) ? { ...now, source_viewed: true } : now))
+      await refreshQuietly()
+      go('missed')
+    })
+
   const deleteData = () =>
     act('Deleting your data…', async () => {
       await api.deleteSession()
       forgetDrafts()
+      forgetLanguage()
       onDeleted()
     })
 
@@ -687,6 +711,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         setBookToDelete(book)
         go('deleteBook')
       }}
+      onMissed={(book) => void openMissed(book)}
       onAdd={() => press('add')}
       status={status}
     />
@@ -807,8 +832,22 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
           />
         )
       }
-      case 'feedback':
-        if (!question || !result || !findEntry(library, question.book_id)) return showHome()
+      case 'missed': {
+        const book = findEntry(library, missed?.found.book_id)?.book
+        if (!missed || !book) return showHome()
+        return (
+          <Missed
+            book={book}
+            missed={missed.found}
+            language={missed.language}
+            onAsk={(number) => void startRecall(book.book_id, number)}
+            status={status}
+          />
+        )
+      }
+      case 'feedback': {
+        const entry = findEntry(library, question?.book_id)
+        if (!question || !result || !entry) return showHome()
         return (
           <Feedback
             question={question.question}
@@ -827,6 +866,15 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
             }}
             onNext={nextPage === null ? undefined : () => void startRecall(question.book_id, nextPage)}
             onShowInBook={() => void showInBook(question)}
+            missed={
+              nextPage === null && entry.missed
+                ? {
+                    count: entry.missed,
+                    countsAsHelp: entry.open_challenges.some(({ source_viewed }) => !source_viewed),
+                    onPress: () => void openMissed(entry.book),
+                  }
+                : undefined
+            }
             listening={
               !practice
                 ? {
@@ -839,6 +887,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
             status={status}
           />
         )
+      }
       case 'recall': {
         if (!question || !findEntry(library, question.book_id)) return showHome()
         const mayCheck = (consent?.text_assessment ?? false) && mayUse(question.book_id)

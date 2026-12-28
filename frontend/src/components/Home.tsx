@@ -3,6 +3,7 @@ import type { Book, LibraryEntry } from '../api/types'
 import { reviewLabel } from '../lib/reviewTime'
 import { isFirstVisit, listTasks, mustStayHidden, type Shelf, type Task } from '../lib/shelf'
 import { HiddenPageNote } from './HiddenPageNote'
+import { MissedButton } from './Missed'
 
 /** The same limit as on the server. */
 const MOST_BOOKS = 5
@@ -17,6 +18,7 @@ type HomeProps = {
   /** Asks about the first page of the book that can have a question. */
   onTry: (book: Book) => void
   onDelete: (book: Book) => void
+  onMissed: (book: Book) => void
   onAdd: () => void
   status?: ReactNode
 }
@@ -57,7 +59,7 @@ export function Home({ onTry, ...props }: HomeProps) {
   )
 }
 
-function Shelves({ shelf, greeting, onAnswer, onRead, onDelete, onAdd, status }: Omit<HomeProps, 'onTry'>) {
+function Shelves({ shelf, greeting, onAnswer, onRead, onDelete, onMissed, onAdd, status }: Omit<HomeProps, 'onTry'>) {
   const tasks = listTasks(shelf)
   const { books } = shelf.library
   const isFull = books.filter(({ kind }) => kind === 'private').length >= MOST_BOOKS
@@ -92,6 +94,7 @@ function Shelves({ shelf, greeting, onAnswer, onRead, onDelete, onAdd, status }:
               isHidden={(page) => mustStayHidden(shelf.library, entry.book.book_id, page)}
               onRead={(page) => onRead(entry.book.book_id, page)}
               onDelete={() => onDelete(entry.book)}
+              onMissed={() => onMissed(entry.book)}
             />
           ))}
         </ul>
@@ -161,9 +164,11 @@ type BookCardProps = {
   isHidden: (page: number) => boolean
   onRead: (page: number) => void
   onDelete: () => void
+  onMissed: () => void
 }
 
-function BookCard({ entry: { book, kind, bookmark }, isMain, isHidden, onRead, onDelete }: BookCardProps) {
+function BookCard({ entry, isMain, isHidden, onRead, onDelete, onMissed }: BookCardProps) {
+  const { book, kind, bookmark, open_challenges, missed = 0 } = entry
   const id = useId()
   const page = bookmark?.page ?? 1
   const hidden = isHidden(page)
@@ -195,6 +200,13 @@ function BookCard({ entry: { book, kind, bookmark }, isMain, isHidden, onRead, o
           </button>
         )}
       </div>
+      {missed > 0 && (
+        <MissedButton
+          count={missed}
+          countsAsHelp={open_challenges.some(({ source_viewed }) => !source_viewed)}
+          onPress={onMissed}
+        />
+      )}
     </li>
   )
 }

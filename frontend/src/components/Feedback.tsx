@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
-import type { AssessedIdea, IdeaStatus } from '../lib/evidence'
+import type { ComponentProps, ReactNode } from 'react'
+import type { AssessedIdea } from '../lib/evidence'
 import { feedbackWords } from '../lib/feedbackWords'
 import { reviewLabel } from '../lib/reviewTime'
 import { Hint } from './Hint'
 import { Listen, type Listening } from './Listen'
+import { MissedButton } from './Missed'
 import { Passage } from './Passage'
+import { StatusIcon } from './StatusIcon'
 
 export type FeedbackResult = {
   /** Language of the messages and hint. */
@@ -33,6 +35,8 @@ type FeedbackProps = {
   /** Left out where no later page can have a question. */
   onNext?: (() => void) | undefined
   onShowInBook: () => void
+  /** Given at the end of a book, while some of its ideas are still missed. */
+  missed?: ComponentProps<typeof MissedButton> | undefined
   /** Left out where the feedback can't be read aloud. */
   listening?: Listening | undefined
   /** What the app is waiting for, or what went wrong. */
@@ -43,29 +47,6 @@ const button = 'min-h-12 cursor-pointer rounded-full px-6'
 const link = 'min-h-12 cursor-pointer self-start underline'
 const mainButton = `${button} bg-bottle text-white`
 const otherButton = `${button} border-bottle border-2`
-
-/** Each status has its own shape, so meaning never depends on colour. */
-const statusIcons: Record<IdeaStatus, ReactNode> = {
-  covered: (
-    <>
-      <circle cx="12" cy="12" r="11" className="fill-bottle" stroke="none" />
-      <path d="m7 12.5 3.5 3.5 6.5-7" className="stroke-white" />
-    </>
-  ),
-  missing: <circle cx="12" cy="12" r="10" strokeDasharray="4 3.85" />,
-  contradicted: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <path d="m8.5 8.5 7 7m0-7-7 7" />
-    </>
-  ),
-  uncertain: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 1.9m0 3.1v.1" />
-    </>
-  ),
-}
 
 export function Feedback({
   question,
@@ -80,6 +61,7 @@ export function Feedback({
   onFix,
   onNext,
   onShowInBook,
+  missed,
   listening,
   status,
 }: FeedbackProps) {
@@ -110,17 +92,7 @@ export function Feedback({
       <ul className="flex flex-col gap-4">
         {ideas.map((idea) => (
           <li key={idea.idea_id} className="flex gap-3">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="stroke-bottle size-6 shrink-0"
-            >
-              {statusIcons[idea.status]}
-            </svg>
+            <StatusIcon status={idea.status} />
             <div>
               <p lang={words.language} className="font-medium">
                 {words.status[idea.status]}
@@ -146,6 +118,7 @@ export function Feedback({
             Next question
           </button>
         )}
+        {missed && <MissedButton {...missed} />}
         {/* After the last question, reading is the main thing left to do. */}
         <button type="button" onClick={onShowInBook} className={retry_allowed || onNext ? link : mainButton}>
           {retry_allowed ? 'Show in book' : 'Back to the book'}

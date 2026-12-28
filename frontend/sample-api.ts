@@ -11,7 +11,7 @@ import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' wit
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
 import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
 import scenarios from '../contracts/fixtures/v0.4/scenarios.json' with { type: 'json' }
-import type { Book, Bookmark, Challenge } from './src/api/types.ts'
+import type { Book, Bookmark, Challenge, MissedItem } from './src/api/types.ts'
 import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
 /* Stands in for the backend, so the app can be tried without one. The sample
@@ -34,6 +34,7 @@ type Input = Partial<{
   client_request_id: string
   attempt_id: string
   source_viewed: boolean
+  language: string
 }>
 
 type StoredBook = { book: Book; pages: string[][]; bookmark: Bookmark | null }
@@ -52,6 +53,8 @@ const OWN_QUESTIONS = [
 ]
 const OWN_HINT = 'What else does this page tell you?'
 const PAGE_LIMIT = 1200
+const SAMPLE_SUMMARY = 'Staff test stored seeds to see if they still sprout. If too few do, they grow a fresh crop.'
+const OWN_SUMMARY = 'Here Smriti explains the ideas you missed in a few short sentences.'
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
 const length = (text: string) => Array.from(text).length
@@ -102,6 +105,8 @@ const emptySession = () => ({
   /** At most one for each page, named by the question that was graded last. */
   reviews: [] as Review[],
   results: new Map<string | undefined, Reply>(),
+  /** The last feedback about each page, by book and page. */
+  graded: new Map<string, MissedItem & { book_id: string }>(),
   attempts: new Map<string | undefined, string>(),
   /** What each activity ID made: a book or a question. */
   made: new Map<string, string>(),
@@ -125,7 +130,21 @@ function use(session: Session, bookId: string, id: string | null) {
   if (id) session.recent = [bookId, ...session.recent.filter((other) => other !== bookId)]
 }
 
-function listBooks({ books, recent, questions, chapters }: Session) {
+/** What the last answers about this book missed, in page order. */
+const listMissed = ({ graded }: Session, bookId: string): MissedItem[] =>
+  [...graded.values()]
+    .filter(({ book_id }) => book_id === bookId)
+    .map(({ page, question, question_language, ideas }) => ({
+      page,
+      question,
+      question_language,
+      ideas: ideas.filter(({ status }) => status === 'missing' || status === 'contradicted'),
+    }))
+    .filter(({ ideas }) => ideas.length > 0)
+    .toSorted((a, b) => a.page - b.page)
+
+function listBooks(session: Session) {
+  const { books, recent, questions, chapters } = session
   const place = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length)
   const ids = [...books.keys()].toSorted((a, b) => place(a) - place(b) || (a < b ? -1 : 1))
   const open = questions.filter(({ closed }) => !closed)
@@ -138,6 +157,7 @@ function listBooks({ books, recent, questions, chapters }: Session) {
         .filter(({ book_id }) => book_id === id)
         .toSorted((a, b) => a.page - b.page)
         .map(located),
+      missed: listMissed(session, id).reduce((sum, { ideas }) => sum + ideas.length, 0),
     })),
     chapter_processing: chapters,
     replaceable_ids: open.filter(canReplace).map(({ challenge_id }) => challenge_id).toSorted(),
@@ -309,8 +329,16 @@ export function createSampleApi(now = Date.now) {
         ]
         const parts = books.get(book_id)?.pages[page - 1] ?? []
         const attempt_id = isOwn ? `own-${session.attempts.size + 1}` : example.response.attempt_id
+        const feedback = isOwn ? ownFeedback(question, parts, isComplete) : example.response
+        session.graded.set(`${book_id} ${page}`, {
+          book_id,
+          page,
+          question: question.question,
+          question_language: question.language,
+          ideas: feedback.ideas as MissedItem['ideas'],
+        })
         const result = ok({
-          ...(isOwn ? ownFeedback(question, parts, isComplete) : example.response),
+          ...feedback,
           attempt_id,
           challenge_id,
           assessed_at: new Date(now()).toISOString(),
@@ -343,6 +371,22 @@ export function createSampleApi(now = Date.now) {
       return ok({ book_id: target, page, total_pages, language, text: parts.join(''), recall_available: parts.length > 1 })
     }
 
+    if (area === 'books' && action === 'missed' && method === 'POST') {
+      if (!id || !input.language) return refuse('invalid_input')
+      if (!stored) return refuse('not_found')
+      const items = listMissed(session, target)
+      for (const question of questions) {
+        const isListed = question.book_id === target && items.some(({ page }) => page === question.page)
+        if (isListed && !question.closed) question.source_viewed = true
+      }
+      const allowed = session.consent?.text_assessment && (target === 'seed' || session.chapters)
+      const text = target === 'seed' ? SAMPLE_SUMMARY : OWN_SUMMARY
+      // The stand-in writes only English, whatever was asked for.
+      const summary = allowed && items.length > 0 ? text : null
+      use(session, target, id)
+      return ok({ book_id: target, items, summary, summary_language: summary && 'en' })
+    }
+
     if (area === 'books' && !action && method === 'DELETE') {
       if (!id) return refuse('invalid_input')
       if (target === 'seed' || !stored) return refuse('not_found')
@@ -350,6 +394,7 @@ export function createSampleApi(now = Date.now) {
       session.recent = session.recent.filter((other) => other !== target)
       session.questions = questions.filter(({ book_id }) => book_id !== target)
       session.reviews = reviews.filter(({ book_id }) => book_id !== target)
+      session.graded = new Map([...session.graded].filter(([, { book_id }]) => book_id !== target))
       return { status: 204 }
     }
 
@@ -404,7 +449,7 @@ export function sampleApi(): Plugin {
         const { status, body, sound } = answer(request.method ?? '', url, input, typeof id === 'string' ? id : null)
         // Sarvam takes a few seconds, so the waiting messages can be seen here too.
         const isWritten = status === 201 && (url.endsWith('/replace') || input.book_id?.startsWith('b'))
-        if (isWritten || /^.(attempts|speech)/.test(url)) await new Promise((done) => setTimeout(done, 1500))
+        if (isWritten || /^.(attempts|speech)|.missed$/.test(url)) await new Promise((done) => setTimeout(done, 1500))
         response.writeHead(status, {
           'Content-Type': sound ? 'audio/wav' : 'application/json',
           'Cache-Control': 'no-store',
