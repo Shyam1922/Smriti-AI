@@ -3,7 +3,7 @@ import json
 
 from pydantic import Field
 
-from ...intelligence.generation import GeneratedText, Generation, HindiHint, Idea, LanguageTag
+from ...intelligence.generation import GeneratedText, Generation, HindiHint, Idea, LanguageTag, tokens
 from .assessment import complete
 
 _INSTRUCTIONS = """Write a recall exercise about a page that a student has just read. The student answers
@@ -40,12 +40,40 @@ class QuestionPart(GeneratedText):
     hint_hi: HindiHint
 
 
+def _locate(part: QuestionPart, segments) -> QuestionPart:
+    """Match distinct criterion words before the usual evidence checks."""
+    wanted = set(tokens(part.criterion))
+    minimum = (7 * len(wanted) + 9) // 10  # Round 70% up to a whole word.
+    first, last = part.first_segment, part.last_segment
+    if 1 <= first <= last <= len(segments) and last - first < 3:
+        original = set(tokens("".join(segments[first - 1:last])))
+        # A neighbouring sentence may add a common word but belong to the other idea.
+        if len(wanted & original) >= minimum:
+            return part
+
+    best = None
+    result = part
+    for start in range(len(segments)):
+        for end in range(start + 1, min(start + 3, len(segments)) + 1):
+            words = set(tokens("".join(segments[start:end])))
+            matches = len(wanted & words)
+            if matches < minimum:
+                continue
+            first = start + 1
+            inside = part.first_segment <= first and end <= part.last_segment
+            score = (matches, -(end - start), -len(words), inside)
+            if best is None or score > best:
+                best = score
+                result = part.model_copy(update={"first_segment": first, "last_segment": end})
+    return result
+
+
 class QuestionReply(GeneratedText):
     ideas: list[QuestionPart] = Field(min_length=2, max_length=2)
     language: LanguageTag
 
-    def to_generation(self) -> Generation:
-        parts = sorted(self.ideas, key=lambda part: part.first_segment)
+    def to_generation(self, segments) -> Generation:
+        parts = sorted((_locate(part, segments) for part in self.ideas), key=lambda part: part.first_segment)
         return Generation(
             question=" ".join(part.question.strip() for part in parts),
             language=self.language,
@@ -68,4 +96,4 @@ async def generate_question(segments, previous, seconds, *, api_key, transport):
     }
     reply = await complete(payload, api_key, transport, min(20, seconds), QuestionReply,
                            invalid="no_question", timeout="generation_timeout")
-    return reply.to_generation()
+    return reply.to_generation(segments)

@@ -413,7 +413,10 @@ async def test_reverse_reply_saved_in_page_order_and_repeated_replacement_refuse
 
 
 @pytest.mark.parametrize("change,text,rule", [
-    ({"last_segment": 2}, "Roots absorb water. Water reaches leaves.", "invalid_segment_range"),
+    ({"last_segment": 2, "criterion": "Roots collect minerals."},
+     "Roots absorb water. Water reaches leaves.", "invalid_segment_range"),
+    ({"criterion": "Fresh water reaches leaves."},
+     "Roots absorb water. Fresh water reaches leaves.", "invalid_segment_range"),
     ({"question": "Water reaches leaves?"}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"hint_hi": "सोचिए Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"hint": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),

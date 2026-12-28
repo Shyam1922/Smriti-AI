@@ -58,6 +58,84 @@ async def test_provider_schema_and_ordered_pairs():
     assert [span[2] for span in ranges(PAGE, result, previous)] == [s.strip() for s in PAGE]
 
 
+async def test_wide_ranges_and_wrong_heading_repaired_before_sorting():
+    page = ("Plant systems overview. ", PAGE[0], "Growth needs light. ", PAGE[1])
+    data, sent = reply(), []
+    data["ideas"][0].update(first_segment=1, last_segment=1)
+    data["ideas"][1].update(first_segment=2, last_segment=10)
+    result = await ask(data, sent, page=page)
+    assert len(sent) == 1
+    assert result.question == "What do roots do? What do stems do?"
+    assert [(i.first_segment, i.last_segment) for i in result.ideas] == [(2, 2), (4, 4)]
+    assert [s[2] for s in ranges(page, result)] == [s.strip() for s in PAGE]
+
+
+@pytest.mark.parametrize("count", [2, 3])
+async def test_joined_fact_uses_all_needed_segments(count):
+    parts = ("Roots absorb water. ", "Soil supplies minerals. ", "Hairs increase uptake. ")[:count]
+    page = (*parts, PAGE[1])
+    data = reply()
+    data["ideas"][1]["criterion"] = "".join(parts).strip()
+    result = await ask(data, [], page=page)
+    assert [(i.first_segment, i.last_segment) for i in result.ideas] == [(1, count), (count + 1, count + 1)]
+    assert ranges(page, result)[0][2] == "".join(parts).strip()
+
+
+async def test_hindi_evidence_moves_off_heading():
+    page = ("पौधों के भाग। ", "जड़ें पानी सोखती हैं। ", "तना पानी पहुँचाता है।")
+    data = reply()
+    data["language"] = "hi"
+    data["ideas"][1].update(criterion="जड़ें पानी सोखती हैं", question="जड़ें क्या करती हैं?")
+    data["ideas"][0].update(criterion="तना पानी पहुँचाता है", question="तना क्या करता है?")
+    result = await ask(data, [], page=page)
+    assert [s[2] for s in ranges(page, result)] == [p.strip() for p in page[1:]]
+
+
+@pytest.mark.parametrize("criterion,expected", [
+    ("Rain fills rivers and lakes after storms each wet season.", 2),  # 7/10
+    ("Rain fills rivers and lakes after drought each wet season.", 1),  # 6/10
+    ("Glaciers move slowly downhill.", 1),
+])
+async def test_exact_threshold_or_keep_original(criterion, expected):
+    page = ("Clouds gather overhead. ", "Rain fills rivers and lakes after storms. ", PAGE[1])
+    data = reply()
+    data["ideas"][1]["criterion"] = criterion
+    result = await ask(data, [], page=page)
+    assert ranges(page, result)[0][2] == page[expected - 1].strip()
+
+
+async def test_keep_original_at_seventy_percent_even_if_neighbour_adds_words():
+    page = ("Rain fills rivers and lakes after storms. ", "Each wet season brings floods. ", PAGE[1])
+    data = reply()
+    data["ideas"][1]["criterion"] = "Rain fills rivers and lakes after storms each wet season."
+    result = await ask(data, [], page=page)
+    assert ranges(page, result)[0][2] == page[0].strip()
+
+
+async def test_neighbouring_reworded_facts_keep_separate_evidence():
+    page = (PAGE[0], "The stems move water to leaves.")
+    data, sent = reply(), []
+    data["ideas"][1]["criterion"] = "Roots absorb water from the soil."
+    data["ideas"][0]["criterion"] = "The stems move water from roots to leaves."
+    result = await ask(data, sent, page=page)
+    assert len(sent) == 1
+    assert [span[2] for span in ranges(page, result)] == [s.strip() for s in page]
+
+
+@pytest.mark.parametrize("candidates,original,expected", [
+    (("Roots absorb. ", "Water. ", "Young roots absorb water through hairs. "), (1, 1), 3),
+    (("Older roots absorb more water. ", "Young roots absorb water. "), (1, 1), 1),
+    (("Older roots absorb more water. ", "Young roots absorb water. "), (1, 4), 2),
+    (("Older roots absorb water. ", "Young roots absorb water. "), (2, 5), 2),
+])
+async def test_keep_qualifying_original_otherwise_break_search_ties(candidates, original, expected):
+    page = (*candidates, PAGE[1])
+    data = reply()
+    data["ideas"][1].update(first_segment=original[0], last_segment=original[1])
+    result = await ask(data, [], page=page)
+    assert ranges(page, result)[0][2] == page[expected - 1].strip()
+
+
 async def test_joined_limit_and_hindi():
     data = reply()
     data["language"] = "hi"
