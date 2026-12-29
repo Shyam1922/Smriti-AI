@@ -78,7 +78,7 @@ Open the address on a computer, then on a phone.
 | Press **Try it with a sample page**, then **Next page**, then **Save** | "Your place is saved on page 2." |
 | Reload the page | "Keep reading" |
 | In Railway, open the three dots on the deployment and choose **Redeploy**. Wait until it is successful, then reload the page | "Keep reading" again. This shows that the disk works |
-| Press **Read**, **Hide the page and ask me** and **Yes, allow both**. Then press **Write instead**, write anything and press **Check my answer** | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
+| Press **Read**, **Hide the page and ask me** and **Yes, allow both**. Then press **Write**, write anything and press **Check my answer** | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
 | Go back to the home screen, open **Settings**, press **Delete my data** and confirm | "Your data is deleted" |
 
 If "Keep reading" is missing after the redeploy, check that the mount path is exactly `/data`.

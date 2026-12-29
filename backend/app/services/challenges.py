@@ -6,10 +6,11 @@ from dataclasses import dataclass
 
 from ..core.errors import ServiceError
 from ..database.sample_book import BOOK_ID, matches_checker
-from ..schemas.records import Challenge, SourceView
-from .chapter_state import bind, bound_action, check_busy, finish, owned, replaceable, select_book
+from ..intelligence.generation import StoredGeneration
+from ..schemas.records import Answer, AnswerIdea, Challenge, SourceView
+from .chapter_state import bind, bound_action, check_busy, finish, fingerprint, owned, replaceable, select_book
 from .generation import Claim, Writer, claim
-from .prepared import snapshot
+from .prepared import segments_for, snapshot, verified
 from .evidence import RequiredIdea, verify
 from .reading import find_page
 from .store import Context, Store, Visit
@@ -62,6 +63,46 @@ def update_challenge(visit: Visit, challenge_id: str, *, source_viewed: bool = F
         " WHERE session_id = ? AND challenge_id = ?",
         (source_viewed, closed, visit.session_id, challenge_id),
     )
+
+
+def _answer(visit: Visit, challenge: sqlite3.Row) -> Answer:
+    """Read the original pair even for a retired question. Never expose an untrusted criterion."""
+    qid = challenge["question_id"]
+    page = find_page(visit, challenge["book_id"], challenge["page"])
+    rows = [tuple(row) for row in visit.db.execute(
+        "SELECT idea_id, criterion, start_offset, end_offset, excerpt FROM required_ideas"
+        " WHERE question_id=? ORDER BY start_offset", (qid,))]
+    if len(rows) != 2:
+        raise ServiceError("unavailable")
+    if page.book_id == BOOK_ID:
+        if not matches_checker(visit.db, qid):
+            raise ServiceError("unavailable")
+        expected = rows
+    else:
+        # Reconstruct the original rows independently of damaged highlight offsets.
+        # snapshot() requires a current question and rejects even a single bad highlight.
+        saved = visit.db.execute(
+            "SELECT question, language, details, binding FROM questions"
+            " JOIN generated_questions USING(question_id) WHERE question_id=?", (qid,)).fetchone()
+        if not saved:
+            raise ServiceError("unavailable")
+        try:
+            generated = StoredGeneration.model_validate_json(saved["details"])
+            segments = segments_for(visit, page)
+            by_answer = {row[1]: row for row in rows}
+            rows = [by_answer[idea.criterion] for idea in generated.ideas]
+            expected = verified(page, segments, generated, [row[0] for row in rows])
+            if ((saved["question"], saved["language"]) != (generated.question, generated.language)
+                    or saved["binding"] != fingerprint(qid, page.book_id, page.page, segments, saved["details"], expected)):
+                raise ValueError
+        except (KeyError, ValueError):
+            raise ServiceError("unavailable") from None
+
+    evidence = verify(page, [RequiredIdea(key, start, end, text) for key, _, start, end, text in expected])
+    return Answer(challenge_id=challenge["challenge_id"], ideas=tuple(
+        AnswerIdea(idea_id=row[0], answer=row[1], evidence=span if row == original else None)
+        for row, original, span in zip(rows, expected, evidence, strict=True)
+    ))
 
 
 class ChallengeService:
@@ -187,6 +228,25 @@ class ChallengeService:
             raise ServiceError("in_progress")
         update_challenge(visit, review_of, closed=True)
         return None
+
+    async def reveal_answer(self, ctx: Context, challenge_id: str) -> Answer:
+        def work(visit: Visit) -> Answer:
+            challenge = find_challenge(visit, challenge_id)
+            previous = bind(visit, "reveal", challenge_id, book_id=challenge["book_id"], page=challenge["page"])
+            if previous and previous["result"]:
+                return _answer(visit, challenge)
+            check_busy(visit, challenge["book_id"], challenge["page"])
+            if being_checked(visit, challenge["question_id"]):
+                raise ServiceError("in_progress")
+            answer = _answer(visit, challenge)
+            if not challenge["closed"]:
+                update_challenge(visit, challenge_id, source_viewed=True)
+                visit.renew()
+            # Questions are immutable. A replay needs only the ID, not another copy of the answer.
+            finish(visit, challenge_id)
+            return answer
+
+        return await bound_action(self._store, ctx, work)
 
     async def mark_source_viewed(self, ctx: Context, challenge_id: str) -> SourceView:
         def work(visit: Visit) -> SourceView:

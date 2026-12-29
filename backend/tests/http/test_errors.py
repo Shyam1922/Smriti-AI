@@ -29,7 +29,7 @@ CASES = example("errors")["cases"] + [
 ]
 SECRET = "my private answer"
 
-# Method, path and a JSON body that works. Together these are all nineteen routes.
+# Method, path and a JSON body that works. Together these are all twenty routes.
 # A recording and a picture are not JSON, so test_speech.py and test_scans.py have their own tests.
 ROUTES = [
     ("POST", "/sessions", {}),
@@ -46,6 +46,7 @@ ROUTES = [
     ("POST", "/challenges", {"book_id": "seed", "page": 2, "review_of": None}),
     ("PUT", "/challenges/q1/source-view", {"source_viewed": True}),
     ("POST", "/challenges/q1/replace", {}),
+    ("POST", "/challenges/q1/answer", {}),
     ("POST", "/attempts", example("partial-answer")["request"]),
     ("POST", "/speech/transcribe", None),
     ("POST", "/speech/synthesize", {"attempt_id": "a1"}),
@@ -255,6 +256,7 @@ class TestActivityId:
             if r[1]
             in (
                 "/books", "/books/b1", "/books/seed/missed", "/challenges/q1/replace",
+                "/challenges/q1/answer",
                 "/sessions/current/chapter-consent", "/scans/pages",
             )
         ],

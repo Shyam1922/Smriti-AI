@@ -220,6 +220,18 @@ class SampleServices:
             self._renew(ctx)
         return Record(source_viewed=True)
 
+    async def reveal_answer(self, ctx, challenge_id):
+        self._called("reveal_answer", challenge_id)
+        if not ctx.question or ctx.question["id"] != challenge_id:
+            raise ServiceError("not_found")
+        ctx.question["source_viewed"] = True
+        self._renew(ctx)
+        ideas = example("partial-answer")["response"]["ideas"]
+        return Record(
+            challenge_id=challenge_id,
+            ideas=[dict(idea_id=i["idea_id"], answer="Seeds age slowly.", evidence=i["evidence"]) for i in ideas],
+        )
+
     async def submit_attempt(
         self, ctx, challenge_id, client_request_id, answer, source_viewed, feedback_language
     ):

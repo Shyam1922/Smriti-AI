@@ -64,7 +64,7 @@ test('the whole flow says it is sample data, and shows a partial result before a
   await press(HIDE)
   await press('Yes, allow both')
   await heading(QUESTION)
-  await press('Write instead')
+  await press('Write')
   await user.type(answerBox(), 'Cold')
   await press(CHECK)
   await heading(ONE_OF_TWO)
@@ -94,7 +94,7 @@ async function readAllScreens() {
   read('first permission')
   await press('Save my choices')
   await heading(QUESTION)
-  if (!screen.queryByRole('textbox')) await press('Write instead')
+  if (!screen.queryByRole('textbox')) await press('Write')
   await user.type(answerBox(), 'Cold')
   await press(CHECK)
   await heading(ONE_OF_TWO)
@@ -139,7 +139,7 @@ test('the practice page never says that anything goes to Sarvam or is kept, and 
   expect(Object.keys(screens)).toHaveLength(7)
   for (const words of Object.values(screens)) {
     expect(words).toContain('Practice server: nothing is sent to Sarvam.')
-    expect(words).not.toMatch(/Sarvam AI|14 days|draft|voice(?! is switched off)|Speak instead|Listen/i)
+    expect(words).not.toMatch(/Sarvam AI|14 days|draft|voice(?! is switched off)|Speak|Listen/i)
   }
 
   const deleted = 'The practice server deletes its saved data when it stops. An unfinished answer can stay in this tab.'

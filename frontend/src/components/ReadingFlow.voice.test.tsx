@@ -111,7 +111,7 @@ describe('answering by voice', () => {
   test('adds to what was written before, which stays on the screen', async () => {
     const { press, write, attempts } = await readyToSpeak()
     await write('Cold and dry. ')
-    await press('Speak instead')
+    await press('Speak')
     expect(screen.getByText('Cold and dry.')).toBeInTheDocument()
     await press(VOICE)
     await press('Stop')
@@ -134,9 +134,9 @@ describe('answering by voice', () => {
 
   test('changing between speaking and writing moves the focus along', async () => {
     const { press } = await readyToSpeak()
-    await press('Write instead')
+    await press('Write')
     expect(answerBox()).toHaveFocus()
-    await press('Speak instead')
+    await press('Speak')
     expect(await heading(QUESTION)).toHaveFocus()
   })
 
@@ -227,7 +227,7 @@ describe('answering by voice', () => {
   test('words that make the answer too long wait in the box, which says how much to cut', async () => {
     const { press, box, attempts } = await readyToSpeak()
     fireEvent.change(await box(), { target: { value: 'a'.repeat(9_990) } })
-    await press('Speak instead')
+    await press('Speak')
     await press(VOICE)
     await press('Stop')
     expect(await screen.findByText('47 characters over the limit')).toBeInTheDocument()
@@ -240,7 +240,7 @@ describe('answering by voice', () => {
     await flow.press(VOICE)
     await flow.press('Stop')
     expect(await screen.findByRole('alert')).toHaveTextContent('Voice isn’t available right now. Type your answer instead.')
-    expect(button('Write instead')).toBeInTheDocument()
+    expect(button('Write')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: AGAIN })).not.toBeInTheDocument()
     expect(flow.microphone.isOn()).toBe(false)
     await flow.write('Cold')
@@ -292,7 +292,7 @@ describe('answering by voice', () => {
     await press(VOICE)
     await press('Stop')
     await screen.findByText('Writing down what you said…')
-    await press('Write instead')
+    await press('Write')
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     await press(VOICE)
     expect(microphone.getUserMedia).toHaveBeenCalledOnce()

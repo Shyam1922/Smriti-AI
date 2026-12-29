@@ -11,7 +11,7 @@ import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' wit
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
 import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
 import scenarios from '../contracts/fixtures/v0.4/scenarios.json' with { type: 'json' }
-import type { Book, Bookmark, Challenge, MissedItem, ScannedPage } from './src/api/types.ts'
+import type { Book, Bookmark, Challenge, MissedItem, ScannedPage, ShownAnswer } from './src/api/types.ts'
 import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
 /* Stands in for the backend, so the app can be tried without one. The sample
@@ -52,6 +52,8 @@ const OWN_QUESTIONS = [
   'How would you explain this page to a friend?',
 ]
 const OWN_HINT = 'What else does this page tell you?'
+const OWN_ANSWERS = ['The first point of this page, in simple words.', 'The second point of this page, in simple words.']
+const SAMPLE_ANSWERS = ['Storage slows ageing or keeps seeds usable longer.', 'Tests check whether seeds can still grow.']
 const PAGE_LIMIT = 1200
 const SAMPLE_SUMMARY = 'Staff test stored seeds to see if they still sprout. If too few do, they grow a fresh crop.'
 const OWN_SUMMARY = 'Here Smriti explains the ideas you missed in a few short sentences.'
@@ -419,6 +421,23 @@ export function createSampleApi(now = Date.now) {
       if (question.closed && !question.source_viewed) return refuse('challenge_closed')
       question.source_viewed = true
       return ok({ source_viewed: true })
+    }
+    if (question && action === 'answer' && method === 'POST') {
+      if (!id) return refuse('invalid_input')
+      const isOwn = question.book_id !== 'seed'
+      const parts = books.get(question.book_id)?.pages[question.page - 1] ?? []
+      const { ideas } = isOwn ? ownFeedback(question, parts, true) : partialAnswer.response
+      if (!question.closed) question.source_viewed = true
+      use(session, question.book_id, id)
+      const shown: ShownAnswer = {
+        challenge_id: target,
+        ideas: ideas.map(({ idea_id, evidence }, index) => ({
+          idea_id,
+          answer: (isOwn ? OWN_ANSWERS : SAMPLE_ANSWERS)[index] ?? '',
+          evidence,
+        })),
+      }
+      return ok(shown)
     }
     if (question && action === 'replace' && method === 'POST') {
       if (!id) return refuse('invalid_input')

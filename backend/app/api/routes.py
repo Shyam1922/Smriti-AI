@@ -1,4 +1,4 @@
-"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4, v0.9 and v0.10. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4, v0.9, v0.10 and v0.11. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
@@ -122,6 +122,13 @@ async def replace_challenge(call: IdentifiedCall, challenge_id: str) -> Response
 async def mark_source_viewed(call: StudentCall, challenge_id: str) -> Response:
     await read_json(call.request, SourceViewInput)
     return call.reply(await call.services.challenges.mark_source_viewed(call.ctx, challenge_id))
+
+
+@router.post("/challenges/{challenge_id}/answer")
+async def show_answer(call: IdentifiedCall, challenge_id: str) -> Response:
+    """For a student who doesn't know the answer. The service notes it like a look at the page."""
+    await read_json(call.request, NoInput)
+    return call.reply(await call.services.challenges.reveal_answer(call.ctx, challenge_id))
 
 
 @router.post("/attempts")

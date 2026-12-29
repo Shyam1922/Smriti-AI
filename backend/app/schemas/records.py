@@ -95,6 +95,17 @@ class Evidence(Record):
     excerpt: str
 
 
+class AnswerIdea(Record):
+    idea_id: str
+    answer: str = Field(repr=False)
+    evidence: Evidence | None
+
+
+class Answer(Record):
+    challenge_id: str
+    ideas: tuple[AnswerIdea, AnswerIdea]
+
+
 class IdeaFeedback(Record):
     idea_id: str
     status: Status

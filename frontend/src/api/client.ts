@@ -23,6 +23,7 @@ import type {
   Page,
   ReviewSummary,
   ScannedPage,
+  ShownAnswer,
   SessionInfo,
   Transcript,
 } from './types'
@@ -168,6 +169,15 @@ export const markSourceViewed = (challengeId: string, activityId: string) =>
     method: 'PUT',
     path: `/challenges/${encodeURIComponent(challengeId)}/source-view`,
     body: { source_viewed: true },
+    activityId,
+  })
+
+/** Shows the answer without an attempt. The server first notes that, as for a look at the page. */
+export const showAnswer = (challengeId: string, activityId: string) =>
+  json<ShownAnswer>({
+    method: 'POST',
+    path: `/challenges/${encodeURIComponent(challengeId)}/answer`,
+    body: {},
     activityId,
   })
 

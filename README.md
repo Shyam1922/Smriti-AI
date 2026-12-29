@@ -23,7 +23,7 @@ You don't need an account or an installation. Open [the app](https://smriti-ai-p
 
 1. Press **Try it with a sample page** and read the two short pages.
 2. Press **Hide the page and ask me**, then **Yes, allow both**.
-3. Press **Tap and say your answer**, speak, and press **Stop**. You can also press **Write instead**.
+3. Press **Tap and say your answer**, speak, and press **Stop**. You can also press **Write**. If you don’t know, press **I don’t know** to see the answer and go on.
 4. If you missed an idea, use the hint and press **Try again**.
 
 **Then use your own book:**
@@ -98,7 +98,7 @@ npm test
 | Marking 18 ideas in the nine newest languages | 18 as expected |
 | Translating a hint into those nine languages | 9 of 9 with the right meaning |
 | Reading five scans of one clean printed page | Every word right |
-| Automated tests | 975 for the server and 504 for the screens, all passed |
+| Automated tests | 1003 for the server and 512 for the screens, all passed |
 
 **Not tested yet:** a group of students, noisy places, handwriting, old print and phone photos. Native speakers haven't checked the nine newest languages. [See all results](deploy/DETAILS.md#test-results).
 

@@ -31,6 +31,8 @@ type RecallProps = {
   checking?: boolean
   onCheck: () => void
   onShowInBook: () => void
+  /** For a student who doesn't know the answer. */
+  onShowAnswer: () => void
   /** Left out where the question can't be replaced by another one. */
   onReplace?: (() => void) | undefined
   /** What the app is waiting for, or what went wrong. */
@@ -58,6 +60,7 @@ export function Recall({
   checking = false,
   onCheck,
   onShowInBook,
+  onShowAnswer,
   onReplace,
   status,
   onAllow,
@@ -107,11 +110,14 @@ export function Recall({
           className={quietButton}
         >
           <Icon name={speaks ? 'write' : 'mic'} />
-          {speaks ? 'Write instead' : 'Speak instead'}
+          {speaks ? 'Write' : 'Speak'}
         </button>
       ) : (
         <span />
       )}
+      <button type="button" aria-disabled={checking} onClick={onShowAnswer} className={quietButton}>
+        I don’t know
+      </button>
       <button type="button" onClick={() => setNeedsHelp(true)} className={quietButton}>
         <Icon name="help" />
         Help

@@ -43,7 +43,7 @@ export function openFlow(server = connectTestServer()) {
   const press = async (name: string) => user.click(await screen.findByRole('button', { name }))
   /** The answer as text. Smriti waits for the student's voice until they choose to write. */
   const box = async () => {
-    if (!screen.queryByRole('textbox', { name: 'Your answer' })) await press('Write instead')
+    if (!screen.queryByRole('textbox', { name: 'Your answer' })) await press('Write')
     return answerBox()
   }
   return {

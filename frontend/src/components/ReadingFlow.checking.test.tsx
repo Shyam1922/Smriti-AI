@@ -15,7 +15,7 @@ describe('while an answer is checked', () => {
     expect(await screen.findByText('Checking your answer…')).toBeInTheDocument()
     await write(' and dry')
     await press(CHECK)
-    await press('Speak instead')
+    await press('Speak')
     await press('Back')
     expect(answerBox()).toHaveValue('Cold')
     expect(answerBox()).toHaveAttribute('readonly')

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { Library, LibraryEntry, Missed as MissedIdeas, MissedItem, OpenChallenge } from './api/types'
+import type { Library, LibraryEntry, Missed as MissedIdeas, MissedItem, OpenChallenge, ShownAnswer } from './api/types'
 import { AddBook } from './components/AddBook'
+import { Answer } from './components/Answer'
 import { ChoosePages, PasteText } from './components/BookDetails'
 import { BookMenu, Books } from './components/Books'
 import { Feedback, type FeedbackResult } from './components/Feedback'
@@ -44,6 +45,8 @@ type RecallSample = {
   draft: string
   canReplace?: boolean
 }
+
+type AnswerSample = { name: string; question: string; language: string; shown: ShownAnswer['ideas']; isLast?: boolean }
 
 type FeedbackSample = {
   name: string
@@ -156,6 +159,40 @@ function seedSample(name: string, answer: string, first: IdeaStatus, second: Ide
     },
   }
 }
+
+const answerSamples: AnswerSample[] = [
+  {
+    name: 'Answer shown',
+    question: 'Why does the monsoon bring rain to India? How do mountains change the amount of rain on their two sides?',
+    language: 'en',
+    shown: [
+      {
+        idea_id: 'i1',
+        answer: 'Land heats up faster than the sea, so moist air from the sea moves in and brings rain.',
+        evidence: { page: 1, start: 0, end: 52, excerpt: 'Moist air from the sea therefore moves towards the land, and it carries the rain that farmers have waited for.' },
+      },
+      {
+        idea_id: 'i2',
+        answer: 'Air cools as it climbs, so it rains on the side that faces the sea and the other side stays dry.',
+        evidence: { page: 1, start: 53, end: 90, excerpt: 'The water vapour turns into clouds, and heavy rain falls on the side that faces the sea.' },
+      },
+    ],
+  },
+  {
+    name: 'Last page, in Hindi',
+    question: hindiQuestion,
+    language: 'hi',
+    isLast: true,
+    shown: [
+      {
+        idea_id: 'i1',
+        answer: 'ठंडे और सूखे में बीज ज़्यादा समय तक चलते हैं।',
+        evidence: { page: 2, start: 0, end: 39, excerpt: 'बीज बैंक बीजों को ठंडा और सूखा रखता है।' },
+      },
+      { idea_id: 'i2', answer: 'जाँच से पता चलता है कि बीज अब भी उग सकते हैं।', evidence: null },
+    ],
+  },
+]
 
 const partialAnswer = 'Thandi aur dry jagah mein seeds zyada time tak chalenge.'
 const firstRecall: RecallSample = {
@@ -397,11 +434,21 @@ const sampleGroups = [
   { title: 'Add a book', samples: addSamples },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
+  { title: 'Answer screen', samples: answerSamples },
   { title: 'Feedback screen', samples: feedbackSamples },
   { title: 'What you missed', samples: missedSamples },
 ]
 
-type Sample = HomeSample | BooksSample | BookSample | AddSample | ReaderSample | RecallSample | FeedbackSample | MissedSample
+type Sample =
+  | HomeSample
+  | BooksSample
+  | BookSample
+  | AddSample
+  | ReaderSample
+  | RecallSample
+  | AnswerSample
+  | FeedbackSample
+  | MissedSample
 
 function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) {
   const [draft, setDraft] = useState(sample.added)
@@ -528,6 +575,18 @@ export function Samples() {
           <SampleAdd key={selected.name} sample={selected} onAdd={() => setPressed('Ask me questions')} />
         ) : 'pages' in selected ? (
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
+        ) : 'shown' in selected ? (
+          <Answer
+            title={firstReader.title}
+            titleLanguage="en"
+            page={2}
+            question={selected.question}
+            questionLanguage={selected.language}
+            ideas={selected.shown}
+            onNext={selected.isLast ? undefined : () => setPressed('Next question')}
+            onBooks={() => setPressed('Go to my books')}
+            onTry={() => setPressed('Hide it and let me try')}
+          />
         ) : 'feedback' in selected ? (
           <Feedback
             title={firstReader.title}
@@ -564,6 +623,7 @@ export function Samples() {
             sourceViewed={selected.sourceViewed}
             onCheck={() => setPressed('Check my answer')}
             onShowInBook={() => setPressed('Look at the page')}
+            onShowAnswer={() => setPressed('I don’t know')}
             onReplace={selected.canReplace ? () => setPressed('Ask me something else') : undefined}
           />
         )}

@@ -20,6 +20,7 @@ const voice = { allowed: true, onAsk: nothing, onStart: nothing, onRecorded: not
 function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint = null, speaks = false, replaceable = false }: Options = {}) {
   const onCheck = vi.fn<(answer: string) => void>()
   const onShowInBook = vi.fn<() => void>()
+  const onShowAnswer = vi.fn<() => void>()
   const onReplace = vi.fn<() => void>()
   function Parent() {
     const [draft, setDraft] = useState(answer)
@@ -39,6 +40,7 @@ function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint
         sourceViewed={sourceViewed}
         onCheck={() => onCheck(draft)}
         onShowInBook={onShowInBook}
+        onShowAnswer={onShowAnswer}
         onReplace={replaceable ? onReplace : undefined}
         voice={speaks ? voice : undefined}
       />
@@ -47,7 +49,7 @@ function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint
   render(<Parent />)
   const user = userEvent.setup()
   const press = (name: string) => user.click(screen.getByRole('button', { name }))
-  return { user, press, onCheck, onShowInBook, onReplace }
+  return { user, press, onCheck, onShowInBook, onShowAnswer, onReplace }
 }
 
 /** The same, for a student who writes. */
@@ -195,17 +197,17 @@ test('speaking comes first, and the answer stays when the student changes to wri
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Check my answer' })).not.toBeInTheDocument()
 
-  await press('Write instead')
+  await press('Write')
   await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Cold')
-  await press('Speak instead')
+  await press('Speak')
   expect(screen.getByText('Cold')).toBeInTheDocument()
-  await press('Write instead')
+  await press('Write')
   expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('Cold')
 })
 
 test('where voice is not possible, only writing is offered', () => {
   show()
-  expect(screen.queryByRole('button', { name: 'Speak instead' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Speak' })).not.toBeInTheDocument()
 })
 
 test('a hint appears only on a retry, in its own language, and the help text changes', () => {

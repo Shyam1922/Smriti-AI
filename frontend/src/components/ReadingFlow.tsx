@@ -1,7 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { ApiError, nextQuestionWording, partWording, type ErrorCode } from '../api/errors'
-import type { Book, Challenge, Consent, Feedback as Result, Missed as MissedIdeas, OpenChallenge, Page } from '../api/types'
+import type {
+  Book,
+  Challenge,
+  Consent,
+  Feedback as Result,
+  Missed as MissedIdeas,
+  OpenChallenge,
+  Page,
+  ShownAnswer,
+} from '../api/types'
 import { chooseScans, EMPTY_DRAFT, scanKey, SCAN_LIMIT, TITLE_LIMIT, type Scan } from '../lib/bookDraft'
 import { answerLanguage } from '../lib/answerLanguage'
 import { ANSWER_LIMIT, countCharacters } from '../lib/characters'
@@ -14,6 +23,7 @@ import { findEntry, findQuestion, mustStayHidden, type Shelf } from '../lib/shel
 import { useScans } from '../lib/useScans'
 import { useTrail } from '../lib/useTrail'
 import { AddBook } from './AddBook'
+import { Answer } from './Answer'
 import { ChoosePages, PasteText, type FirstStep } from './BookDetails'
 import { BookMenu, Books } from './Books'
 import type { Choice, Choices } from './Choices'
@@ -149,6 +159,7 @@ type Screen =
   | 'deleteBook'
   | 'reader'
   | 'recall'
+  | 'answer'
   | 'permission'
   | 'feedback'
   | 'missed'
@@ -162,6 +173,7 @@ const isTab = (screen: Screen): screen is Tab => screen === 'home' || screen ===
 const ASKING = 'Getting your question…'
 const HEARING = 'Writing down what you said…'
 const CHECKING = 'Checking your answer…'
+const SHOWING = 'Getting the answer…'
 const SUMMARISING = 'Collecting what you missed. This can take up to 20 seconds…'
 const READING_PAGES = 'Reading your pages…'
 const STOPPING = 'Stopping. The pages that were already sent are still read…'
@@ -232,6 +244,8 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
   const [answer, setAnswer] = useState('')
   const [isWriting, setIsWriting] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
+  /** The answer to the question, once the student asked to see it. */
+  const [known, setKnown] = useState<ShownAnswer | null>(null)
   /** The next page that can have a question, or null. */
   const [nextPage, setNextPage] = useState<number | null>(null)
   /** What the student missed in one book, as last opened. */
@@ -524,6 +538,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
       setIsWriting(kept !== '')
       setWasSpoken(false)
       setResult(null)
+      setKnown(null)
       setNextPage(null)
       setSound(null)
     }
@@ -534,7 +549,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
     const isOther = next.challenge_id !== question?.challenge_id
     showQuestion({ ...next, book_id: bookId, page: number })
     // Back doesn't lead from a question to its answers.
-    go('recall', [...ADDING, 'permission', 'missed', ...(isOther ? (['feedback'] as const) : [])])
+    go('recall', [...ADDING, 'permission', 'missed', 'answer', ...(isOther ? (['feedback'] as const) : [])])
     // Only the server knows whether this question can still be replaced.
     void refreshQuietly()
   }
@@ -599,6 +614,18 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
       showNewQuestion(next, book_id, number)
     })
   }
+
+  /** The student doesn't know the answer, so they see it and can go on. The question stays open. */
+  const showAnswer = ({ challenge_id, book_id, page: number }: OpenChallenge) =>
+    act(SHOWING, async () => {
+      const found = await send(`answer ${challenge_id}`, (id) => api.showAnswer(challenge_id, id))
+      const book = findEntry(library, book_id)?.book
+      const [next] = await Promise.all([book ? findPage(book, number + 1).catch(() => null) : null, refreshQuietly()])
+      setQuestion((now) => (now?.challenge_id === challenge_id ? { ...now, source_viewed: true } : now))
+      setKnown(found)
+      setNextPage(next?.page ?? null)
+      go('answer')
+    })
 
   const askPermission = (reason: AskedFor | null, without?: Screen[]) => {
     setAskedFor(reason)
@@ -1069,6 +1096,27 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
           />
         )
       }
+      case 'answer': {
+        const book = findEntry(library, question?.book_id)?.book
+        if (!question || !known || !book) return null
+        return (
+          <Answer
+            title={book.title}
+            titleLanguage={book.language}
+            page={question.page}
+            question={question.question}
+            questionLanguage={question.language}
+            ideas={known.ideas}
+            onNext={nextPage === null ? undefined : () => void askNext(book, nextPage)}
+            onBooks={() => openTab('books')}
+            onTry={() => {
+              // Back doesn't lead from the question to its answer.
+              if (!busy.current) go('recall', ['answer'])
+            }}
+            status={status}
+          />
+        )
+      }
       case 'recall': {
         const book = findEntry(library, question?.book_id)?.book
         if (!question || !book) return null
@@ -1098,6 +1146,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
             checking={[HEARING, CHECKING, WRITING].includes(waiting)}
             onCheck={() => void check(question, mayCheck)}
             onShowInBook={() => void showInBook(question)}
+            onShowAnswer={() => void showAnswer(question)}
             onReplace={canReplace ? () => replaceQuestion(question, mayUse(question.book_id)) : undefined}
             status={status}
             onAllow={consent && !mayCheck ? () => ask(null) : undefined}

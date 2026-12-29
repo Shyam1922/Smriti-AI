@@ -45,6 +45,8 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
     `Long answer: ${question} (no text)`,
     'Hindi question: बीज बैंक बीजों को ठंडा क्यों रखते हैं और उनकी जाँच क्यों करते हैं? (no text)',
     'Own book: Why do monsoon winds blow from the sea? (no text)',
+    'Answer shown: Here’s the answer (no text)',
+    'Last page, in Hindi: Here’s the answer (text)',
     'One remembered: You remembered 1 of 2 ideas (text)',
     'All remembered: You remembered every idea (text)',
     'None remembered: No ideas remembered yet (no text)',

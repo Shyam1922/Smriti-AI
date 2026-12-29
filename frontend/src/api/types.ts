@@ -1,4 +1,4 @@
-import type { AssessedIdea } from '../lib/evidence'
+import type { AssessedIdea, Evidence } from '../lib/evidence'
 
 /* The records in contracts/data-contract.md, v0.3 and v0.4. Names match the server.
    Times are text such as 2026-12-25T10:10:00+05:30. */
@@ -42,6 +42,12 @@ export type ChallengeInput = {
 export type Challenge = { challenge_id: string; question: string; language: string; source_viewed: boolean }
 
 export type OpenChallenge = Challenge & { book_id: string; page: number }
+
+/** What a good answer says, for a student who doesn't know it. */
+export type ShownAnswer = {
+  challenge_id: string
+  ideas: { idea_id: string; answer: string; evidence: Evidence | null }[]
+}
 
 export type Opening = ReviewSummary & {
   book: Book
