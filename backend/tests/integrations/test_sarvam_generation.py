@@ -1,4 +1,5 @@
 """Exercise the real question adapter with synthetic, in-memory provider replies."""
+import hashlib
 import json
 
 import httpx
@@ -6,8 +7,8 @@ import pytest
 from pydantic import SecretStr
 
 from backend.app.integrations.sarvam.assessment import AssessmentError
-from backend.app.integrations.sarvam.generation import generate_question
-from backend.app.intelligence.generation import ranges
+from backend.app.integrations.sarvam.generation import QuestionPart, generate_question
+from backend.app.intelligence.generation import FALLBACK_HI, QuestionRejected, QuestionRule, ranges
 
 pytestmark = pytest.mark.asyncio
 PAGE = ("Roots absorb water from soil. ", "Stems move water to leaves.")
@@ -15,9 +16,9 @@ PAGE = ("Roots absorb water from soil. ", "Stems move water to leaves.")
 
 def reply():
     return {"ideas": [
-        dict(first_segment=2, last_segment=2, criterion="Stems move water.",
+        dict(first_segment=2, last_segment=2, quote="Stems move water.", criterion="Stems move water.",
              question="What do stems do?", label="Stem function", hint="Think about transport.", hint_hi="परिवहन पर सोचिए।"),
-        dict(first_segment=1, last_segment=1, criterion="Roots absorb water.",
+        dict(first_segment=1, last_segment=1, quote="Roots absorb water.", criterion="Roots absorb water.",
              question="What do roots do?", label="Root function", hint="Think about soil.", hint_hi="मिट्टी पर सोचिए।"),
     ], "language": "en"}
 
@@ -38,13 +39,19 @@ async def test_provider_schema_and_ordered_pairs():
     result = await ask(reply(), sent, previous)
     payload, = sent
     schema = payload["response_format"]["json_schema"]["schema"]
-    assert list(schema["properties"]) == ["ideas", "language"]
+    assert list(schema["properties"]) == ["language", "ideas"]
     items = schema["properties"]["ideas"]
     assert items["minItems"] == items["maxItems"] == 2
     item = schema["$defs"][items["items"]["$ref"].split("/")[-1]]
     assert "description" not in item
-    assert list(item["properties"]) == ["first_segment", "last_segment", "criterion", "question", "label", "hint", "hint_hi"]
-    assert "hint_hi" in item["required"]
+    assert list(item["properties"]) == ["first_segment", "last_segment", "quote", "criterion", "question", "label", "hint", "hint_hi"]
+    assert {"hint_hi", "quote"} <= set(item["required"])
+    assert item["properties"]["quote"]["minLength"] == 1
+    assert item["properties"]["quote"]["maxLength"] == 400
+    assert payload["max_tokens"] == 1400
+    assert hashlib.sha256(payload["messages"][0]["content"].encode()).hexdigest() == (
+        "7469344214d7ae32c026c69ea20a23e7d235f7c9e614d9297842b5a36cefea70"
+    )
     assert item["properties"]["question"]["maxLength"] == 145
     assert not schema["additionalProperties"] and not item["additionalProperties"]
     assert json.loads(payload["messages"][1]["content"]) == {
@@ -53,7 +60,7 @@ async def test_provider_schema_and_ordered_pairs():
     }
     assert result.question == "What do roots do? What do stems do?"
     assert [i.model_dump() for i in result.ideas] == [
-        {k: v for k, v in i.items() if k != "question"} for i in reversed(reply()["ideas"])
+        {k: v for k, v in i.items() if k not in {"question", "quote"}} for i in reversed(reply()["ideas"])
     ]
     assert [span[2] for span in ranges(PAGE, result, previous)] == [s.strip() for s in PAGE]
 
@@ -75,7 +82,7 @@ async def test_joined_fact_uses_all_needed_segments(count):
     parts = ("Roots absorb water. ", "Soil supplies minerals. ", "Hairs increase uptake. ")[:count]
     page = (*parts, PAGE[1])
     data = reply()
-    data["ideas"][1]["criterion"] = "".join(parts).strip()
+    data["ideas"][1]["quote"] = "".join(parts).strip()
     result = await ask(data, [], page=page)
     assert [(i.first_segment, i.last_segment) for i in result.ideas] == [(1, count), (count + 1, count + 1)]
     assert ranges(page, result)[0][2] == "".join(parts).strip()
@@ -85,10 +92,80 @@ async def test_hindi_evidence_moves_off_heading():
     page = ("पौधों के भाग। ", "जड़ें पानी सोखती हैं। ", "तना पानी पहुँचाता है।")
     data = reply()
     data["language"] = "hi"
-    data["ideas"][1].update(criterion="जड़ें पानी सोखती हैं", question="जड़ें क्या करती हैं?")
-    data["ideas"][0].update(criterion="तना पानी पहुँचाता है", question="तना क्या करता है?")
-    result = await ask(data, [], page=page)
+    data["ideas"][1].update(quote="जड़ें पानी सोखती हैं", question="जड़ें क्या करती हैं?")
+    data["ideas"][0].update(quote="तना पानी पहुँचाता है", question="तना क्या करता है?")
+    sent = []
+    result = await ask(data, sent, page=page)
+    assert "the page's own language, in Devanagari letters" in sent[0]["messages"][0]["content"]
     assert [s[2] for s in ranges(page, result)] == [p.strip() for p in page[1:]]
+
+
+async def test_tamil_instruction_comes_from_page_only():
+    page = ("வேர்கள் நீரை உறிஞ்சுகின்றன. ", "தண்டு நீரை இலைகளுக்கு எடுத்துச் செல்கிறது.")
+    data, sent = reply(), []
+    data["language"] = "ta"
+    data["ideas"][1].update(quote=page[0], question="வேர்கள் என்ன செய்கின்றன?")
+    data["ideas"][0].update(quote=page[1], question="தண்டு என்ன செய்கிறது?")
+    result = await ask(data, sent, "English " * 80, page)
+    assert sent[0]["messages"][0]["content"].endswith(
+        "Write every quote, criterion and question in Tamil.\n"
+        "Write label and hint in English, and hint_hi in Hindi with Devanagari letters."
+    )
+    assert result.language == "ta" and len(ranges(page, result)) == 2
+
+
+async def test_quote_is_collapsed_before_length_check_and_only_used_for_location():
+    data = reply()
+    first = data["ideas"][1]
+    first.update(quote="Roots" + "\n\t " * 200 + "absorb water.", first_segment=2, last_segment=2,
+                 criterion="Plants drink through underground parts.")
+    assert QuestionPart(**first).quote == "Roots absorb water."
+    result = await ask(data, [])
+    assert result.ideas[0].criterion == first["criterion"]
+    assert ranges(PAGE, result)[0][2] == PAGE[0].strip()
+    assert "quote" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("hint", ["Latin", "१२३।", "", None])
+async def test_missing_devanagari_uses_safe_hint(hint):
+    data = reply()
+    data["ideas"][0]["hint_hi"] = hint
+    result = await ask(data, [])
+    assert result.ideas[1].hint_hi == FALLBACK_HI
+
+
+@pytest.mark.parametrize("enough_words", [True, False])
+async def test_six_sentence_range_needs_three_distinct_shared_words(enough_words):
+    page = ("Clouds bring rain. ", "Drops fall down. ", "Roots absorb water. ",
+            "Flowers have petals. ", "Fruit contains seeds. ", "Birds carry fruit. ", PAGE[1])
+    data = reply()
+    data["ideas"][0].update(first_segment=7, last_segment=7)
+    data["ideas"][1].update(last_segment=6, quote="".join(page[:6]))
+    if not enough_words:
+        data["ideas"][1]["criterion"] = "Roots absorb, roots absorb."
+    result = await ask(data, [], page=page)
+    if enough_words:
+        assert ranges(page, result)[0][2] == "Roots absorb water."
+    else:
+        with pytest.raises(QuestionRejected) as exc:
+            ranges(page, result)
+        assert exc.value.rule == QuestionRule.RANGE
+
+
+async def test_unmatched_quote_keeps_numbers_and_never_becomes_evidence():
+    data = reply()
+    data["ideas"][1].update(quote="Invented volcanic eruption.", criterion="Stems move water to leaves.")
+    result = await ask(data, [])
+    assert ranges(PAGE, result)[0][2] == PAGE[0].strip()
+    assert "volcanic" not in result.model_dump_json()
+
+
+async def test_missing_quote_rejected_without_retry():
+    data, sent = reply(), []
+    del data["ideas"][0]["quote"]
+    with pytest.raises(AssessmentError) as exc:
+        await ask(data, sent)
+    assert exc.value.code == "no_question" and len(sent) == 1
 
 
 @pytest.mark.parametrize("criterion,expected", [
@@ -99,7 +176,7 @@ async def test_hindi_evidence_moves_off_heading():
 async def test_exact_threshold_or_keep_original(criterion, expected):
     page = ("Clouds gather overhead. ", "Rain fills rivers and lakes after storms. ", PAGE[1])
     data = reply()
-    data["ideas"][1]["criterion"] = criterion
+    data["ideas"][1]["quote"] = criterion
     result = await ask(data, [], page=page)
     assert ranges(page, result)[0][2] == page[expected - 1].strip()
 
@@ -107,7 +184,7 @@ async def test_exact_threshold_or_keep_original(criterion, expected):
 async def test_keep_original_at_seventy_percent_even_if_neighbour_adds_words():
     page = ("Rain fills rivers and lakes after storms. ", "Each wet season brings floods. ", PAGE[1])
     data = reply()
-    data["ideas"][1]["criterion"] = "Rain fills rivers and lakes after storms each wet season."
+    data["ideas"][1]["quote"] = "Rain fills rivers and lakes after storms each wet season."
     result = await ask(data, [], page=page)
     assert ranges(page, result)[0][2] == page[0].strip()
 
@@ -115,8 +192,8 @@ async def test_keep_original_at_seventy_percent_even_if_neighbour_adds_words():
 async def test_neighbouring_reworded_facts_keep_separate_evidence():
     page = (PAGE[0], "The stems move water to leaves.")
     data, sent = reply(), []
-    data["ideas"][1]["criterion"] = "Roots absorb water from the soil."
-    data["ideas"][0]["criterion"] = "The stems move water from roots to leaves."
+    data["ideas"][1]["quote"] = "Roots absorb water from the soil."
+    data["ideas"][0]["quote"] = "The stems move water from roots to leaves."
     result = await ask(data, sent, page=page)
     assert len(sent) == 1
     assert [span[2] for span in ranges(page, result)] == [s.strip() for s in page]
@@ -147,7 +224,7 @@ async def test_joined_limit_and_hindi():
 
 
 @pytest.mark.parametrize("changes", [
-    {"hint_hi": "Latin"}, {"hint_hi": "१२३।"}, {"hint_hi": "क" * 161}, {"hint_hi": None},
+    {"quote": "  "}, {"quote": "x" * 401}, {"hint_hi": "क" * 161}, {"quote": None},
     {"question": "x" * 146}, {"question": "  "}, {"question": "new\nline"},
     {"first_segment": "1"}, {"label": "x" * 81}, {"extra": "unexpected"},
 ])

@@ -156,12 +156,48 @@ function join(before: string, after: string, known?: Set<string>) {
   return (isDivided ? before.slice(0, -1) : before) + after
 }
 
+/** A capital and a real word, so that no formula is cut into pieces. */
+const STARTS_NEW = /^(?:\p{Nd}{1,3}\s+)?["'“”‘’(]?(?:\p{Lu}\p{L}|[AI]\s)/u
+const NUMBERED = /^\p{Nd}{1,3}\s/u
+/** The end of a line whose sentence surely goes on, so a name may follow. */
+const GOES_ON = /[,\-\u2010]$|(?:^|\s)(?:an?|and|as|at|by|for|from|in|into|is|of|on|or|the|to|was|with)$/i
+
+/** The lines that start a new point in a list whose bullets are drawn, as on most slides, so the
+ *  text has no sign of them. The gap before a new point is wider than the gap inside one. In a
+ *  paragraph, all gaps are the same. */
+function findPoints(lines: Line[], right: number) {
+  const points = new Set<Line>()
+  let start = 0
+  for (const [index, line] of lines.entries()) {
+    const next = lines[index + 1]
+    if (next && Math.abs(next.left - line.left) <= line.height * 0.3) continue
+    const block = lines.slice(start, index + 1)
+    const gaps: { before: number[]; inside: number[] } = { before: [], inside: [] }
+    for (const [place, { text, y }] of block.slice(1).entries())
+      gaps[STARTS_NEW.test(text) ? 'before' : 'inside'].push((block[place]?.y ?? y) - y)
+    const isList = gaps.before.length > 1 && Math.min(...gaps.before) > Math.max(0, ...gaps.inside) * 1.1
+    for (const [place, point] of block.entries()) {
+      const before = lines[start + place - 1]
+      if (!before || before.y <= point.y || !STARTS_NEW.test(point.text) || GOES_ON.test(before.text)) continue
+      const isFirst = place === 0 && (point.left > before.left || NUMBERED.test(point.text))
+      const isUnderHeading = before.height > point.height * 1.05
+      // A paragraph goes to the next line only when the next word doesn't fit.
+      const letters = (point.text.split(' ', 1)[0]?.length ?? 0) + 1
+      const width = ((point.right - point.left) / point.text.length) * letters
+      if ((isFirst || isList || isUnderHeading) && before.right + width < right) points.add(point)
+    }
+    start = index + 1
+  }
+  return points
+}
+
 /** Printed lines are shorter or longer than a phone is wide, so they become paragraphs again. */
 export function joinLines(lines: Line[], known?: Set<string>) {
   const gaps = lines.slice(1).map((line, index) => (lines[index]?.y ?? 0) - line.y)
   const usualGap = findUsualGap(gaps)
   const left = Math.min(...lines.map((line) => line.left))
   const right = Math.max(...lines.map((line) => line.right))
+  const points = findPoints(lines, right)
 
   let text = lines[0]?.text ?? ''
   for (const [index, line] of lines.slice(1).entries()) {
@@ -171,7 +207,7 @@ export function joinLines(lines: Line[], known?: Set<string>) {
     const isNewSize = Math.abs(line.height - before.height) > size * 0.2
     const isNewBlock = isWide(gaps[index] ?? 0, usualGap, size) || isNewSize
     const endsEarly = before.right < right - (right - left) * 0.12 || line.left > before.left + size * 0.8
-    if (isNewBlock || (SENTENCE_END.test(before.text) && endsEarly)) text += `\n\n${line.text}`
+    if (isNewBlock || points.has(line) || (SENTENCE_END.test(before.text) && endsEarly)) text += `\n\n${line.text}`
     else if (LIST_ITEM.test(line.text)) text += `\n${line.text}`
     else text = join(text, line.text, known)
   }

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   ALL,
@@ -267,6 +267,17 @@ describe('adding a book to be asked about it', () => {
     expect(flow.server.sentTo(START)).toEqual([])
   })
 
+  const answerPageOne = async () => {
+    const flow = openFlow()
+    await fillIn(flow, THREE_PAGES)
+    await flow.press(ASK_ME)
+    await allow(flow, MY_BOOKS, MY_ANSWERS)
+    await flow.write('Answer 1')
+    await flow.press(CHECK)
+    await heading(ONE_OF_TWO)
+    return flow
+  }
+
   test('goes on with the next page after the feedback, and ends at the last one', async () => {
     const flow = openFlow()
     await fillIn(flow, THREE_PAGES)
@@ -282,6 +293,34 @@ describe('adding a book to be asked about it', () => {
     }
     expect(screen.queryByRole('button', { name: 'Next question' })).not.toBeInTheDocument()
     expect(flow.attempts().map(({ answer }) => answer)).toEqual(['Answer 1', 'Answer 2', 'Answer 3'])
+  })
+
+  test('goes on with a later page when one page is too hard to ask about', async () => {
+    const flow = await answerPageOne()
+    flow.server.refuseOnce(START, 'no_question')
+    await flow.press('Next question')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('for page 2. Press Next question to go on with page 3.')
+    // The feedback stays, and nothing is sent until the student presses again.
+    await heading(ONE_OF_TWO)
+    const pagesAsked = () => flow.server.sentTo(START).map(({ body }) => (body as { page: number }).page)
+    // The first one only finds out that a permission is needed.
+    expect(pagesAsked()).toEqual([1, 1, 2])
+    flow.server.refuseOnce(START, 'no_question')
+    await flow.press('Next question')
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('for page 3. Press Next question to ask once more'))
+    await flow.press('Next question')
+    expect(await screen.findByText('Page 3')).toBeInTheDocument()
+    expect(pagesAsked()).toEqual([1, 1, 2, 3, 3])
+  })
+
+  test('asks about the same page again when writing took too long', async () => {
+    const flow = await answerPageOne()
+    flow.server.refuseOnce(START, 'generation_timeout')
+    await flow.press('Next question')
+    expect(await screen.findByRole('alert')).toHaveTextContent('took too long. Press Next question to ask once more')
+    await flow.press('Next question')
+    expect(await screen.findByText('Page 2')).toBeInTheDocument()
   })
 })
 

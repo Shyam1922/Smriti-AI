@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
-import { ApiError, partWording, type ErrorCode } from '../api/errors'
+import { ApiError, nextQuestionWording, partWording, type ErrorCode } from '../api/errors'
 import type { Book, Challenge, Consent, Feedback as Result, Missed as MissedIdeas, OpenChallenge, Page } from '../api/types'
 import { chooseScans, EMPTY_DRAFT, scanKey, SCAN_LIMIT, TITLE_LIMIT, type Scan } from '../lib/bookDraft'
 import { answerLanguage } from '../lib/answerLanguage'
@@ -557,14 +557,28 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
     }
   }
 
-  const startRecall = (bookId: string, number: number) => {
+  const startRecall = (bookId: string, number: number, open = () => openQuestion(bookId, number)) => {
     // Asked once, before the first question, so nothing stands between a question and its answer.
     if (consent === null) return ask({ action: 'question', bookId, page: number })
     const isKnown =
       findQuestion(library, bookId, number) ||
       shelf.reviews.some((due) => due.book_id === bookId && due.page === number)
-    return act(isOwn(bookId) && !isKnown ? WRITING : ASKING, () => openQuestion(bookId, number))
+    return act(isOwn(bookId) && !isKnown ? WRITING : ASKING, open)
   }
+
+  /** Some pages are hard to ask about. After one of them, the button goes on with a later page. */
+  const askNext = (book: Book, number: number) =>
+    startRecall(book.book_id, number, async () => {
+      try {
+        await openQuestion(book.book_id, number)
+      } catch (cause) {
+        const { code, retryable, retryAfter } = asApiError(cause)
+        const later = code === 'no_question' ? await findPage(book, number + 1).catch(() => null) : null
+        if (later) setNextPage(later.page)
+        const wording = nextQuestionWording(number, later?.page ?? null)
+        throw code in wording ? new ApiError(code, retryable, retryAfter, wording) : cause
+      }
+    })
 
   /** Asks about the first page from here on that can have a question. */
   const askAbout = (book: Book, from: number) =>
@@ -1030,7 +1044,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
               go('recall')
               setStart({ at: 'textarea' })
             }}
-            onNext={nextPage === null ? undefined : () => void startRecall(question.book_id, nextPage)}
+            onNext={nextPage === null ? undefined : () => void askNext(entry.book, nextPage)}
             onShowInBook={() => void showInBook(question)}
             onBooks={() => openTab('books')}
             missed={

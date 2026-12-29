@@ -75,6 +75,9 @@ test('the letters of a group take the place of its shapes, and spaces and line e
   expect(text(item('a'), start(''), item('•'), end, item('b'))).toBe('ab')
 })
 
+/** A line that is only as wide as its words, as in a list or a narrow column. */
+const short = (words: string, gap: number, left = 50): Printed => ({ text: words, left, width: words.length * 6, gap })
+
 describe('making paragraphs from printed lines', () => {
   test('lines of one paragraph become one line, and divided words are put back together', () => {
     expect(read('Water moves from the roots to the', 'leaves. This is called tran-', 'spiration, and it needs sun.')).toBe(
@@ -97,6 +100,33 @@ describe('making paragraphs from printed lines', () => {
 
   test('every list item keeps its own line', () => {
     expect(read('Plants need', '• water', '• light', '1. Roots', '2. Stems')).toBe('Plants need\n• water\n• light\n1. Roots\n2. Stems')
+  })
+
+  test('the points of a slide stay apart when their bullets are drawings', () => {
+    const title: Printed = { text: 'The encoder reads one word after another, up to the end.', gap: 30 }
+    const points = [
+      short('Reads the words in order', 17, 70),
+      short('Updates its state at each step', 17, 70),
+      short('Keeps the final state and', 17, 70),
+      short('the cell state', 14, 70),
+      short('Passes both on', 17, 70),
+    ]
+    expect(read(title, ...points)).toBe(
+      [
+        'The encoder reads one word after another, up to the end.',
+        'Reads the words in order',
+        'Updates its state at each step',
+        'Keeps the final state and the cell state',
+        'Passes both on',
+      ].join('\n\n'),
+    )
+  })
+
+  test('a paragraph in a narrow column stays whole, also when its lines start with names', () => {
+    const wide: Printed = { text: 'A map of the river is on the next page of this book.', gap: 30 }
+    const lines = ['The river flows past', 'Rishikesh and comes to', 'Haridwar, where boats', 'carry people to see', 'Kanpur far downstream']
+    const column = lines.map((line, index) => short(line, index ? 14 : 30))
+    expect(read(wide, ...column)).toBe(`A map of the river is on the next page of this book.\n\n${lines.join(' ')}`)
   })
 
   test('Hindi, joined letters and invisible characters', () => {

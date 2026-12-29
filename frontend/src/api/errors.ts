@@ -71,6 +71,16 @@ export const questionWording: Wording = {
   in_progress: 'Your question is still being written. Wait a moment, then try again.',
 }
 
+/** After Next question. The general words would seem to be about the page just answered.
+ *  `later` is the page that the button asks about now, or null when there is none. */
+export function nextQuestionWording(page: number, later: number | null): Wording {
+  const onceMore = 'Press Next question to ask once more, which uses one more of today’s requests.'
+  return {
+    no_question: `Smriti couldn’t write a good question for page ${page}. ${later === null ? onceMore : `Press Next question to go on with page ${later}.`}`,
+    generation_timeout: `Writing the next question took too long. ${onceMore}`,
+  }
+}
+
 export const bookWording: Wording = {
   in_progress: 'Your book is still being added. Wait a moment, then try again.',
   // It was added by an earlier press, and then deleted.

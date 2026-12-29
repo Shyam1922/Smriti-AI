@@ -98,7 +98,7 @@ npm test
 | Marking 18 ideas in the nine newest languages | 18 as expected |
 | Translating a hint into those nine languages | 9 of 9 with the right meaning |
 | Reading five scans of one clean printed page | Every word right |
-| Automated tests | 950 for the server and 500 for the screens, all passed |
+| Automated tests | 961 for the server and 504 for the screens, all passed |
 
 **Not tested yet:** a group of students, noisy places, handwriting, old print and phone photos. Native speakers haven't checked the nine newest languages. [See all results](deploy/DETAILS.md#test-results).
 

@@ -268,9 +268,10 @@ async def test_mock_transport_only(world, monkeypatch):
         if payload["model"] == "sarvam-105b":
             assert request.url.path == "/v2/chat/completions"
             data = json.loads(payload["messages"][1]["content"])
-            assert set(data) == {"segments"} and payload["max_tokens"] == 1024
+            assert set(data) == {"segments"} and payload["max_tokens"] == 1400
             content = dict(language="en", ideas=[
                 dict(first_segment=n, last_segment=n, label=label, criterion=label,
+                     quote=data["segments"][n - 1]["text"],
                      question=question, hint="What connects the parts?", hint_hi="दोनों हिस्सों में क्या संबंध है?")
                 for n, (label, question) in enumerate([
                     ("water uptake", "What do roots do?"), ("water transport", "What do stems do?"),
@@ -279,6 +280,7 @@ async def test_mock_transport_only(world, monkeypatch):
             assert request.url.path == "/v2/systemone" and payload["model"] == "sarvam-prism"
             assert payload["state"]["question"] == "What do roots do? What do stems do?"
             assert set(payload["questions"]) == {"1", "2"}
+            assert all(set(q["instructions"]) == {"task", "idea", "page"} for q in payload["questions"].values())
             assert [q["instructions"]["idea"] for q in payload["questions"].values()] == [
                 "water uptake", "water transport"]
             return httpx.Response(200, json={"model": "sarvam-prism", "answers": {
@@ -380,6 +382,8 @@ def mock_writer(sent, **changes):
         earlier = dict(first_segment=1, last_segment=1, criterion="Roots absorb water.",
                        question="How does water enter?", label="Water intake", hint="Think below ground.", hint_hi="ज़मीन के नीचे सोचिए।")
         earlier.update(changes)
+        earlier.setdefault("quote", earlier["criterion"])
+        later["quote"] = later["criterion"]
         content = json.dumps({"ideas": [later, earlier], "language": "en"})
         message = {"role": "assistant", "content": content}
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": message}]})
@@ -401,7 +405,7 @@ async def test_reverse_reply_saved_in_page_order_and_repeated_replacement_refuse
     details = json.loads(world.rows("generated_questions", "details")[0][0])
     assert details["question"] == q.question
     assert [i["first_segment"] for i in details["ideas"]] == [1, 2]
-    assert all("question" not in i for i in details["ideas"])
+    assert all("question" not in i and "quote" not in i for i in details["ideas"])
     assert "previous_question" not in sent[0]
     with refuses("no_question"):
         await swap(s, q)
@@ -417,6 +421,7 @@ async def test_reverse_reply_saved_in_page_order_and_repeated_replacement_refuse
      "Roots absorb water. Water reaches leaves.", "invalid_segment_range"),
     ({"criterion": "Fresh water reaches leaves."},
      "Roots absorb water. Fresh water reaches leaves.", "invalid_segment_range"),
+    ({"question": " WHERE does IT go!", "quote": "private quote"}, "Roots absorb water. Water reaches leaves.", "repeated_question"),
     ({"question": "Water reaches leaves?"}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"hint_hi": "सोचिए Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
     ({"hint": "Water reaches leaves."}, "Roots absorb water. Water reaches leaves.", "evidence_leaked"),
