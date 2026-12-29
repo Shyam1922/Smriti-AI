@@ -4,6 +4,8 @@
 
 **Try it: [smriti-ai-production.up.railway.app](https://smriti-ai-production.up.railway.app)**
 
+**Watch the demo: [72-second video](https://youtu.be/m47RHZJr9EQ)**
+
 Smriti AI helps college students and competitive exam aspirants remember what they read. Add a book from a PDF or by pasting its text, and Smriti asks you a question about it. The page stays hidden while you answer in your own words, by speaking or writing. Smriti shows which ideas you remembered, gives a hint for one you missed, and brings the question back for review later.
 
 You can answer in 11 languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English. The feedback comes back in the same language, in text and voice.
