@@ -47,9 +47,6 @@ export function useTrail<Screen extends string>(home: Screen, isBusy: () => bool
 
   return {
     screen: trail.at(-1)?.screen ?? home,
-    /** The screen that Back leads to. */
-    previous: trail.at(-2)?.screen,
-
     /** Opens a screen. Back then leads here, except past the screens in `without`. */
     go(screen: Screen, without: Screen[] = []) {
       const current = top()
@@ -57,14 +54,19 @@ export function useTrail<Screen extends string>(home: Screen, isBusy: () => bool
       move([...kept, newStep(screen)], kept.at(-1) === current)
     },
 
-    /** Goes one screen back, and further past the screens in `past`. */
-    back(past: Screen[] = []) {
+    /** Goes one screen back. */
+    back() {
       const kept = latest.current.slice(0, -1)
-      while (past.includes(kept.at(-1)?.screen ?? home)) kept.pop()
       // A key of its own, because the browser still has an entry for this step further back.
       move([...kept.slice(0, -1), newStep(kept.at(-1)?.screen ?? home)], false)
     },
 
     goHome: () => move([newStep(home)], false),
+
+    /** Opens a main screen, one step from the home screen wherever the student was. */
+    goToTab(screen: Screen) {
+      const [start = first] = latest.current
+      move([start, newStep(screen)], latest.current.length === 1)
+    },
   }
 }

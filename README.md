@@ -25,8 +25,9 @@ You can also run Smriti on your computer without an API key, as a [quick demo wi
 | What you missed | Works. One page for each book lists the ideas your last answers left out, with a short summary |
 | Coming back to an open question, a due review or your saved page | Works |
 | Server and database | Work. Your place, answers and reviews are kept for 14 days after your last action |
-| Deleting your data | Works. Press **Your data** at the top of any screen |
-| Asking permission, waiting and error messages | Works. The permission wording is a draft |
+| Deleting your data | Works. Open **Settings** and press **Delete my data** |
+| Asking permission, waiting and error messages | Works. Smriti can't say yet how long Sarvam keeps answers, recordings and pages |
+| Phones and laptops | Works. Looked at in a browser at six screen sizes, 320 to 1280 pixels wide. The newest screens haven't been tried with students yet |
 | Checking answers | Works. Sarvam Prism marked 23 of 24 different test answers as we expected. [See the results](#tested-with-sarvam) |
 | Answering by voice and hearing feedback | Works. Tried with one real voice in Hindi, and with computer voices in Hinglish and the other ten languages. Noisy places and other speakers are not tested yet |
 | Feedback in your language | Works in 11 languages. [See how the language is chosen](#languages). Native speakers haven't checked the wording in the nine newest ones yet. Buttons and menus are in English |
@@ -35,11 +36,11 @@ You can also run Smriti on your computer without an API key, as a [quick demo wi
 
 ## How it works
 
-1. **Add a book.** Choose a PDF and the pages you want, or paste the text. If the PDF is a scan, Smriti asks before it sends pictures of the pages to Sarvam. Smriti splits the text into short pages, so its page numbers differ from the PDF's. You can read it first or go straight to a question. There is also a sample book to try.
+1. **Try the sample,** which is two short pages, **or add a book.** Choose a PDF and the pages you want, or paste the text. If the PDF is a scan, Smriti asks before it sends pictures of the pages to Sarvam. Smriti splits the text into short pages, so its page numbers differ from the PDF's. You can read it first or go straight to a question.
 2. **Answer a question** from memory, by speaking or writing. A block print cloth covers the page.
-3. **See feedback.** The cloth lifts only from the ideas you remembered. Anything you missed stays covered, and you get a hint.
-4. **Try again,** or go on to the next question. Your earlier answer stays in the box, so you can add to it.
-5. **See what you missed.** One page lists every idea you still miss in a book, with its line from the book and a short summary. Press **Ask me again** to answer from memory.
+3. **See feedback.** A flower opens for each idea you remembered, with its sentence from the book. Anything you missed stays hidden, and you get a hint.
+4. **Try again,** or go on to the next question. Smriti keeps your earlier answer, so you can add to it.
+5. **Practise what you missed.** One page lists every idea you still miss in a book, with its line from the book and a short summary. Press **Ask me again** to answer from memory.
 6. **Review later.** The next review comes 24 hours after a correct answer. If you missed an idea, or looked at the book or your missed ideas first, it comes after 10 minutes. When you return, Smriti offers the review, your open question or your saved page.
 
 Your browser reads the words in a PDF, and only those words go to Smriti's server. The file itself stays with you. A scan has no words to read, so your browser makes a picture of each page you choose. After you agree, the pictures go through Smriti's server to Sarvam. Smriti doesn't keep them.
@@ -56,7 +57,7 @@ Your browser reads the words in a PDF, and only those words go to Smriti's serve
 | Reads the feedback aloud | Bulbul v3 |
 | Sums up what you missed | Gemma 4, on Sarvam's API |
 
-For your own book, Sarvam 105B writes the question from the page you are reading, after you allow it. Smriti checks that the question points to two different parts of that page. If you don't like it, press **Ask me something else** before you check an answer.
+For your own book, Sarvam 105B writes the question from the page you are reading, after you allow it. Smriti checks that the question points to two different parts of that page. If you don't like it, press **Help**, then **Ask me something else**, before you check an answer.
 
 To check an answer, Sarvam Prism compares it with each idea from the page. Prism is a Sarvam model that picks one of a few fixed choices, here remembered, missing, wrong or unclear. Smriti's own code then decides the result and chooses the feedback and hint.
 
@@ -85,11 +86,11 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and press **Try it**. When you check your first answer, tick **Check my written answers** and save. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
+Open http://localhost:5173 and press **Try it with a sample page**. Read both pages, then press **Hide the page and ask me**. Smriti asks once what may be sent. Press **Yes, allow both**, then speak or press **Write instead**. The first check always shows 1 of 2 ideas remembered, and the second shows every idea, because the results are samples. Nothing you type leaves your computer.
 
-To try voice, press **Answer by voice**, tick **Let me use my voice** and **Check my written answers**, and save. Press **Answer by voice** again, and your browser asks to use your microphone. When you press **Stop**, your answer is checked at once. The recording stays on your computer and always becomes the same example sentence. **Listen to the feedback** plays a short tune instead of speech.
+To try voice, press **Tap and say your answer**, and your browser asks to use your microphone. When you press **Stop**, your answer is checked at once. The recording stays on your computer and always becomes the same example sentence. **Listen** plays a short tune instead of speech.
 
-To try your own book, press **Your books**, then **Add a book**. Choose a PDF or paste the text, then press **Ask me questions**. The demo always asks the same example questions about it. If your PDF is a scan, you can try those screens too, but the text is always the same example.
+To try your own book, open **My books** and press **Add a book**. Choose a PDF or paste the text, then press **Ask me questions**. The demo always asks the same example questions about it. If your PDF is a scan, you can try those screens too, but the text is always the same example.
 
 To see what a returning student sees, reload the page with a question open. After a partial answer, the review is due 10 minutes later. Reload then to start it. To start over, stop `npm run dev` and run it again.
 
@@ -111,7 +112,7 @@ In a second terminal, in the `frontend` folder:
 npm run dev:practice
 ```
 
-Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout." To use your own text, press **Your books**, then **Add a book**.
+Open http://localhost:5173. For the first answer, try "Cold and dry storage slows ageing." Smriti finds 1 of 2 ideas. Then press **Try again** and add "Staff test whether the seeds still sprout." To use your own text, open **My books** and press **Add a book**.
 
 Your answers are saved in a temporary database on your computer. It is deleted when you stop the server with Ctrl+C. An answer you haven't finished stays in the browser tab until you finish it or close the tab. Voice and scans are always off here, so you type your answers. This server never calls Sarvam, even if live settings are switched on, and it has no daily limits.
 
@@ -260,7 +261,7 @@ npm test
 npm run build
 ```
 
-All 496 tests of the page passed on 29 December 2026.
+All 500 tests of the page passed on 29 December 2026.
 
 While `npm run dev` is running, http://localhost:5173/samples.html shows the main screens with sample data, including rare ones. It is only for development and isn't part of the built version.
 
@@ -269,7 +270,8 @@ While `npm run dev` is running, http://localhost:5173/samples.html shows the mai
 | Folder | Contents |
 |---|---|
 | [frontend/src/components](frontend/src/components) | The reading, answer and feedback screens |
-| [frontend/src/lib](frontend/src/lib) | Reading a PDF, making pictures of scanned pages, and the rules for what the cloth covers and how review times are shown |
+| [frontend/public](frontend/public) | The app's icons, for adding Smriti to a phone's home screen |
+| [frontend/src/lib](frontend/src/lib) | Reading a PDF, making pictures of scanned pages, and the rules for which sentences are shown and how review times are written |
 | [frontend/src/api](frontend/src/api) | The code that talks to the server |
 | [frontend/sample-api.ts](frontend/sample-api.ts) | The stand-in that sends example responses for the browser demo |
 | [frontend/pdf-worker.ts](frontend/pdf-worker.ts) | A small change to pdf.js, so that joined Hindi letters are read correctly |
@@ -289,9 +291,9 @@ The frontend uses React, TypeScript, Vite and Tailwind CSS. It reads PDFs with [
 ## Built with care for readers
 
 - The hidden page is removed from the screen's code while you answer, so a screen reader can't read it out either.
-- If the app can't be sure where an idea is on the page, it keeps the whole page covered.
+- If the app can't be sure where an idea is on the page, it shows none of its sentences.
 - The reading flow works with a keyboard, and results are never shown by colour alone.
-- An answer goes to the checker only after the student allows it. Recordings and pages from their own books each need a permission of their own.
+- Nothing goes to Sarvam before the student allows it. Recordings, answers and pages from their own books each have a switch. All of them start switched off, and one button can allow everything listed on the screen.
 - A PDF is read in the student's browser. The file is never uploaded. For a scan, only pictures of the chosen pages are sent, and Smriti asks every time. The screen says that Sarvam may keep them for up to 45 days.
 - A student's own book is visible only in the browser that added it. It can be deleted at any time.
 - The microphone turns off as soon as you stop or leave the screen. A silent recording is never sent.

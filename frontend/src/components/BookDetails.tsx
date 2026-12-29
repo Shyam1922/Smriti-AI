@@ -6,6 +6,7 @@ import { cleanText, cleanTitle } from '../lib/cleanText'
 import { joinPages } from '../lib/pdfText'
 import type { Practice } from '../lib/practice'
 import { WarningIcon } from './Status'
+import { Bar, field, heading, Icon, mainButton, otherButton, quietButton, Top } from './ui'
 
 const COUNTER_STARTS_AT = 540_000
 const PREVIEW = 300
@@ -23,15 +24,12 @@ type BookDetailsProps = {
   status?: ReactNode
 }
 
-const title = 'text-2xl leading-snug font-medium outline-none'
-const field = 'border-bottle mt-2 block w-full rounded-lg border-2 px-4 wrap-anywhere'
-const button = 'min-h-12 cursor-pointer rounded-full px-6'
-
 /** The PDF the student chose. */
 export function ChosenFile({ name, pages, onRemove }: { name: string; pages: number; onRemove: () => void }) {
   return (
-    <div className="border-edge flex items-center justify-between gap-4 rounded-lg border p-4">
-      <p className="wrap-anywhere">
+    <div className="flex items-center gap-3.5 rounded-2xl bg-white p-4">
+      <Icon name="file" />
+      <p className="min-w-0 flex-1 wrap-anywhere">
         <span className="font-medium">{name}</span>
         <span className="text-soft block">{pages === 1 ? '1 page' : `${pages} pages`}</span>
       </p>
@@ -39,7 +37,7 @@ export function ChosenFile({ name, pages, onRemove }: { name: string; pages: num
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${name}`}
-        className="min-h-12 shrink-0 cursor-pointer px-2 underline"
+        className={`${quietButton} shrink-0`}
       >
         Remove
       </button>
@@ -62,7 +60,7 @@ export function PageRange({ ref, draft, onChange, problem, children }: PageRange
   const id = useId()
   return (
     <fieldset>
-      <legend className="font-medium">Which pages?</legend>
+      <legend className="font-medium">Pages</legend>
       <div className="mt-2 flex items-center gap-3">
         {(['from', 'to'] as const).map((name) => (
           <label key={name} className="flex items-center gap-3">
@@ -75,7 +73,7 @@ export function PageRange({ ref, draft, onChange, problem, children }: PageRange
               onChange={(event) => onChange({ ...draft, [name]: event.target.value })}
               aria-invalid={Boolean(problem)}
               aria-describedby={id}
-              className="border-bottle min-h-12 w-24 rounded-lg border-2 px-4"
+              className={`${field} min-h-14 max-w-24`}
             />
           </label>
         ))}
@@ -113,8 +111,8 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
         const isShown = problem !== '' && (showProblem || length > TEXT_LIMIT)
         return (
           <>
-            <h2 tabIndex={-1} className={title}>
-              Add a book
+            <h2 tabIndex={-1} className={heading}>
+              Which pages do you want to learn?
             </h2>
             <ChosenFile name={draft.pdf?.name ?? ''} pages={pages.length} onRemove={onRemove} />
 
@@ -131,7 +129,7 @@ export function ChoosePages({ draft, onRemove, ...props }: BookDetailsProps & { 
             {text.trim() && (
               <div>
                 <p className="font-medium">How it starts</p>
-                <p className="border-edge font-book mt-2 rounded-lg border p-4 leading-loose wrap-anywhere whitespace-pre-line">
+                <p className="font-book mt-2 rounded-2xl bg-white p-4 leading-loose wrap-anywhere whitespace-pre-line">
                   {Array.from(text.slice(0, PREVIEW * 2))
                     .slice(0, PREVIEW)
                     .join('')
@@ -165,8 +163,8 @@ export function PasteText({ draft, scanned, ...props }: BookDetailsProps & { sca
     <Details {...props} draft={draft} text={text} problem={problem} onProblem={() => box.current?.focus()}>
       {(showProblem, nameBox) => (
         <>
-          <h2 tabIndex={-1} className={title}>
-            {scanned ? 'Check the text' : 'Paste the text'}
+          <h2 tabIndex={-1} className={heading}>
+            {scanned ? 'Check the text' : 'Paste your text'}
           </h2>
           {scanned && (
             <p>
@@ -190,7 +188,7 @@ export function PasteText({ draft, scanned, ...props }: BookDetailsProps & { sca
               autoComplete="off"
               aria-invalid={showProblem && problem !== ''}
               aria-describedby={`${id}-count ${id}-problem`}
-              className={`${field} field-sizing-content max-h-96 min-h-48 py-3`}
+              className={`${field} mt-2 field-sizing-content max-h-96 min-h-48 py-3`}
             />
             <p id={`${id}-count`} className="text-soft mt-1 empty:hidden">
               {length >= COUNTER_STARTS_AT && (over > 0 ? `${characters(over)} over the limit` : `${characters(-over)} left`)}
@@ -235,17 +233,20 @@ function Details({ draft, onChange, onAdd, practice, status, text, problem, onPr
   return (
     <form
       noValidate
-      className="flex flex-col gap-6"
+      className="flex flex-1 flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault()
         finish('ask')
       }}
     >
+      <Top>
+        <p className="text-lg">Add a book</p>
+      </Top>
       {children(
         showProblems,
         <div>
           <label htmlFor={`${id}-name`} className="font-medium">
-            Name
+            Name of the book
           </label>
           <input
             ref={nameBox}
@@ -255,25 +256,27 @@ function Details({ draft, onChange, onAdd, practice, status, text, problem, onPr
             autoComplete="off"
             aria-invalid={showProblems && nameProblem !== ''}
             aria-describedby={`${id}-problem`}
-            className={`${field} min-h-12`}
+            className={`${field} mt-2 min-h-14`}
           />
           <Problem id={`${id}-problem`}>{showProblems && nameProblem}</Problem>
         </div>,
       )}
-      <div className="flex flex-col gap-3">
-        <button type="submit" className={`${button} bg-bottle text-white`}>
-          Ask me questions
-        </button>
-        <button type="button" onClick={() => finish('read')} className={`${button} border-bottle border-2`}>
-          Read it first
-        </button>
+      <p className="text-soft">
+        {practice
+          ? `Only you can see it. ${practice.deletion}`
+          : 'Only you can see it. Smriti asks you before anything goes to Sarvam AI, and deletes the book 14 days after you last use Smriti.'}
+      </p>
+      <Bar>
         {status}
-        <p className="text-soft">
-          {practice
-            ? `Only you can see it. ${practice.deletion}`
-            : 'Only you can see it. Smriti asks you before anything goes to Sarvam AI, and deletes the book 14 days after you last use Smriti.'}
-        </p>
-      </div>
+        <div className="flex flex-col gap-3 sm:flex-row-reverse sm:*:flex-1">
+          <button type="submit" className={mainButton}>
+            Ask me questions
+          </button>
+          <button type="button" onClick={() => finish('read')} className={`${otherButton} sm:mb-1.5`}>
+            Read it first
+          </button>
+        </div>
+      </Bar>
     </form>
   )
 }

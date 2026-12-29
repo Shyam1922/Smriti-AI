@@ -27,9 +27,9 @@ test('a recording has no short limit, a forgotten one ends after 10 minutes, and
       onBusyChange={onBusyChange}
     />,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Answer by voice' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tap and say your answer' }))
   await pass(0)
-  expect(screen.getByRole('status')).toHaveTextContent('Recording. Press Stop when you finish.')
+  expect(screen.getByRole('status')).toHaveTextContent('Listening. Press Stop when you finish.')
   await pass(5)
   expect(screen.getByText('0:05')).toHaveAttribute('aria-hidden', 'true')
   await pass(60)
@@ -45,7 +45,7 @@ test('a recording has no short limit, a forgotten one ends after 10 minutes, and
   expect(onBusyChange.mock.calls.at(-1)).toEqual([false])
 
   // The next recording counts from zero again.
-  fireEvent.click(screen.getByRole('button', { name: 'Answer by voice' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tap and say your answer' }))
   await pass(0)
   expect(screen.getByText('0:00')).toBeInTheDocument()
 })

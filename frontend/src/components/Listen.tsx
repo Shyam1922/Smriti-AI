@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Icon, otherButton } from './ui'
 
 export type Listening = {
   /** The feedback read aloud, once the student has asked for it. */
@@ -36,17 +37,14 @@ export function Listen({ sound, startAtOnce, onListen }: Listening) {
         ref={player}
         controls
         aria-label="Feedback read aloud"
-        className="border-bottle w-full rounded-full border-2"
+        className="w-full rounded-full"
       />
     )
   }
   return (
-    <button
-      type="button"
-      onClick={onListen}
-      className="border-bottle min-h-12 cursor-pointer rounded-full border-2 px-6"
-    >
-      Listen to the feedback
+    <button type="button" onClick={onListen} className={`${otherButton} self-start`}>
+      <Icon name="listen" />
+      Listen
     </button>
   )
 }

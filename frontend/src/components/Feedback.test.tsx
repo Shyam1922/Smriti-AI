@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { expect, test, vi } from 'vitest'
@@ -29,8 +29,11 @@ function show(feedback: FeedbackResult, more: Partial<ComponentProps<typeof Feed
   const onShowInBook = vi.fn<() => void>()
   const onFix = vi.fn<() => void>()
   const onNext = vi.fn<() => void>()
+  const onBooks = vi.fn<() => void>()
   const view = render(
     <Feedback
+      title="The Science of Seeds"
+      titleLanguage="en"
       question="Why do seed banks test seeds?"
       questionLanguage="en"
       answer="Cold keeps them fresh."
@@ -42,10 +45,17 @@ function show(feedback: FeedbackResult, more: Partial<ComponentProps<typeof Feed
       onFix={onFix}
       onNext={onNext}
       onShowInBook={onShowInBook}
+      onBooks={onBooks}
       {...more}
     />,
   )
-  return { ...view, onTryAgain, onFix, onNext, onShowInBook }
+  return { ...view, onTryAgain, onFix, onNext, onShowInBook, onBooks }
+}
+
+const row = (words: string) => {
+  const found = screen.getAllByRole('listitem').find((item) => item.textContent.includes(words))
+  if (!found) throw new Error(`no idea with ${words}`)
+  return found
 }
 
 test.each<[IdeaStatus, string, string]>([
@@ -57,7 +67,7 @@ test.each<[IdeaStatus, string, string]>([
   show(sample(status))
 
   expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-  expect(screen.getAllByRole('listitem')[1]).toHaveTextContent(`${label}Message about the second idea.`)
+  expect(row('Message about the second idea.')).toHaveTextContent(`${label}Message about the second idea.`)
 })
 
 test('the hint appears without the missing words from the book', () => {
@@ -75,10 +85,11 @@ test('each button does its own job', async () => {
     ['Change my answer', onFix],
     ['Try again', onTryAgain],
     ['Next question', onNext],
-    ['Show in book', onShowInBook],
+    ['Look at the page', onShowInBook],
   ] as const
 
   for (const [index, [name, action]] of presses.entries()) {
+    if (name === 'Look at the page') await user.click(screen.getByRole('button', { name: 'Help' }))
     await user.click(screen.getByRole('button', { name }))
     expect(action).toHaveBeenCalledOnce()
     expect(presses.filter(([, other]) => other.mock.calls.length > 0)).toHaveLength(index + 1)
@@ -87,7 +98,7 @@ test('each button does its own job', async () => {
 
 test('a spoken answer says what was heard, because a word can be wrong', () => {
   show(sample('missing'), { wasSpoken: true })
-  expect(screen.getByText('We heard')).toBeInTheDocument()
+  expect(screen.getByText('What you said')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Fix the words' })).toBeInTheDocument()
   expect(screen.queryByText('Your answer')).not.toBeInTheDocument()
 })
@@ -97,35 +108,50 @@ test('without another question, none is offered', () => {
   expect(screen.queryByRole('button', { name: 'Next question' })).not.toBeInTheDocument()
 })
 
-test('waiting and problems are shown between listening and the next steps, not below every button', () => {
+test('waiting and problems are shown between listening and the ideas, where the student looks', () => {
   show(sample('missing'), {
     listening: { sound: null, startAtOnce: false, onListen: () => undefined },
     status: <p>Getting the sound…</p>,
   })
 
-  const inOrder = ['Listen to the feedback', 'Getting the sound…', 'Try again', 'Next question', 'Show in book']
+  const inOrder = ['Listen', 'Getting the sound…', 'Missing', 'Try again', 'Help', 'Next question']
   const shown = screen.getAllByText((text) => inOrder.includes(text)).map((element) => element.textContent)
   expect(shown).toEqual(inOrder)
 })
 
 test('a complete answer has no hint and no retry, and leads back to the book', async () => {
-  const { onShowInBook } = show(sample('covered'))
+  const { onShowInBook, onNext } = show(sample('covered'))
 
   expect(screen.queryByText('Hint')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Show in book' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Help' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Change my answer' })).not.toBeInTheDocument()
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Back to the book' }))
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Read the page again' }))
   expect(onShowInBook).toHaveBeenCalledOnce()
+  await user.click(screen.getByRole('button', { name: 'Next question' }))
+  expect(onNext).toHaveBeenCalledOnce()
 })
 
-test('a bad position covers the page but keeps all the written feedback', () => {
+test('at the end of a book, a complete answer leads to the books', async () => {
+  const { onBooks } = show(sample('covered'), { onNext: undefined })
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Go to my books' }))
+  expect(onBooks).toHaveBeenCalledOnce()
+})
+
+test('what is missing comes first, with the hint, and only remembered ideas show the book', () => {
+  show(sample('missing'))
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(first).toHaveTextContent(/^MissingMessage about the second idea\.HintHow do they know the seeds still work\?$/)
+  expect(second).toHaveTextContent(/^RememberedYou explained storage\.Cool storage slows ageing\.$/)
+})
+
+test('a bad position shows nothing from the book but keeps all the written feedback', () => {
   const feedback = sample('missing')
   feedback.ideas[1]!.evidence = null
   const { container } = show(feedback)
 
   expect(container.innerHTML).not.toContain('Cool storage')
-  expect(screen.getByRole('img', { name: 'Rest of the page is hidden' })).toBeInTheDocument()
   expect(screen.getByText('You explained storage.')).toBeInTheDocument()
   expect(screen.getByText('How do they know the seeds still work?')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
@@ -156,9 +182,9 @@ test.each<[IdeaStatus, string, string]>([
   show(sample(status, { language: 'hi' }))
 
   expect(screen.getByRole('heading', { name: heading })).toHaveAttribute('lang', 'hi')
-  const row = screen.getAllByRole('listitem')[1]!
-  expect(row).toHaveTextContent(`${label}Message about the second idea.`)
-  expect(screen.getAllByText(label).at(-1)).toHaveAttribute('lang', 'hi')
+  const second = row('Message about the second idea.')
+  expect(second).toHaveTextContent(`${label}Message about the second idea.`)
+  expect(within(second).getByText(label)).toHaveAttribute('lang', 'hi')
   if (status !== 'covered') expect(screen.getByText('संकेत')).toHaveAttribute('lang', 'hi')
 })
 
@@ -197,10 +223,10 @@ test('a language without its own words here keeps English labels, marked as Engl
 
 test('the next review is shown when one is planned', () => {
   show(sample('covered', { next_review_at: '2020-01-01T10:00:00+05:30' }))
-  expect(screen.getByText('Next review: due now')).toBeInTheDocument()
+  expect(screen.getByText('Smriti can ask you again now.')).toBeInTheDocument()
 })
 
 test('nothing is said about a review when none is planned', () => {
   show(sample('uncertain'))
-  expect(screen.queryByText(/Next review/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/ask(s)? you again/)).not.toBeInTheDocument()
 })

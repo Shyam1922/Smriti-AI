@@ -1,6 +1,22 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, ONE_OF_TWO, openFlow, PERMISSION, QUESTION } from '../test-flow'
+import {
+  ALL,
+  answerBox,
+  ATTEMPTS,
+  button,
+  CHECK,
+  heading,
+  HIDE,
+  MY_ANSWERS,
+  MY_VOICE,
+  ONE_OF_TWO,
+  openFlow,
+  PERMISSION,
+  QUESTION,
+  TITLE,
+  TRY,
+} from '../test-flow'
 import { connectMicrophone } from '../test-microphone'
 
 afterEach(() => {
@@ -10,42 +26,37 @@ afterEach(() => {
 
 const HEAR = 'POST /speech/transcribe'
 const SPEAK = 'POST /speech/synthesize'
-const VOICE = 'Answer by voice'
-const LISTEN = 'Listen to the feedback'
+const VOICE = 'Tap and say your answer'
+const LISTEN = 'Listen'
 const AGAIN = 'Send the recording again'
 const WORDS = 'Thandi aur dry jagah mein seeds zyada time tak chalenge.'
 /** 65 seconds of speech, which become three pieces. */
 const LONG = () => [Array.from({ length: 65 * 16_000 }, () => 0.5)]
 
-type Flow = ReturnType<typeof openFlow>
-
 const audioIn = (sent?: { body: unknown }) => (sent?.body instanceof FormData ? sent.body.get('audio') : null)
-
-async function allowVoice({ press, user }: Flow, { checks = false } = {}) {
-  await user.click(await screen.findByRole('checkbox', { name: 'Let me use my voice' }))
-  if (checks) await user.click(screen.getByRole('checkbox', { name: 'Check my written answers' }))
-  await press('Save my choices')
-}
 
 /** An open question, with a working microphone and permission for voice and checking. */
 async function readyToSpeak(channels?: number[][]) {
   const microphone = connectMicrophone(channels)
   const flow = openFlow()
-  await flow.startQuestion()
-  await flow.press(VOICE)
-  await allowVoice(flow, { checks: true })
+  await flow.press(TRY)
+  await flow.press('Next page')
+  await flow.press(HIDE)
+  await flow.press('Yes, allow both')
   await heading(QUESTION)
   return { ...flow, microphone }
 }
 
 const player = () => screen.findByLabelText<HTMLAudioElement>('Feedback read aloud')
 
+/** Has feedback on a written answer, without permission for voice. */
 async function getFeedback() {
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
   const flow = openFlow()
   await flow.startQuestion()
   await flow.write('Cold')
-  await flow.checkAndAllow()
+  await flow.press(CHECK)
+  await flow.allow(MY_ANSWERS)
   await heading(ONE_OF_TWO)
   return { ...flow, play }
 }
@@ -56,22 +67,21 @@ describe('answering by voice', () => {
     const flow = openFlow()
     const { press, server } = flow
     await flow.startQuestion()
-    expect(screen.getByText('Speak as long as you like. Smriti checks it when you stop.')).toBeInTheDocument()
     await press(VOICE)
     await heading(PERMISSION)
-    expect(screen.getByRole('checkbox', { name: 'Let me use my voice' })).not.toBeChecked()
-    await allowVoice(flow, { checks: true })
+    expect(screen.getByRole('switch', { name: MY_VOICE })).not.toBeChecked()
+    await press('Yes, allow both')
     await heading(QUESTION)
     // Permission alone never turns the microphone on.
     expect(microphone.getUserMedia).not.toHaveBeenCalled()
 
     await press(VOICE)
-    expect(await screen.findByText('Recording. Press Stop when you finish.')).toBeInTheDocument()
+    expect(await screen.findByText('Listening. Press Stop when you finish.')).toBeInTheDocument()
     expect(server.sentTo(HEAR)).toEqual([])
     await press('Stop')
     await heading(ONE_OF_TWO)
     expect(microphone.isOn()).toBe(false)
-    expect(screen.getByText('We heard')).toBeInTheDocument()
+    expect(screen.getByText('What you said')).toBeInTheDocument()
     expect(screen.getByText(WORDS)).toBeInTheDocument()
 
     const sent = server.sentTo(HEAR)
@@ -91,20 +101,43 @@ describe('answering by voice', () => {
     expect(answerBox()).toHaveFocus()
     expect(answerBox()).toHaveValue(WORDS)
     await write(' Aur test.')
-    await press('Check answer')
-    await screen.findByText('Your answer')
+    await press(CHECK)
+    await heading(ALL)
+    // The words were changed, so they are no longer what Smriti heard.
+    expect(screen.getByText('Your answer')).toBeInTheDocument()
     expect(attempts().at(-1)).toMatchObject({ answer: `${WORDS} Aur test.` })
   })
 
-  test('adds to what was written before, also while speaking', async () => {
+  test('adds to what was written before, which stays on the screen', async () => {
     const { press, write, attempts } = await readyToSpeak()
-    await write('Cold')
+    await write('Cold and dry. ')
+    await press('Speak instead')
+    expect(screen.getByText('Cold and dry.')).toBeInTheDocument()
     await press(VOICE)
-    await screen.findByRole('button', { name: 'Stop' })
-    await write(' and dry. ')
     await press('Stop')
     await heading(ONE_OF_TWO)
     expect(attempts()).toMatchObject([{ answer: `Cold and dry. ${WORDS}` }])
+  })
+
+  test('trying again goes on by voice, and adds to the first answer', async () => {
+    const { press, attempts } = await readyToSpeak()
+    await press(VOICE)
+    await press('Stop')
+    await heading(ONE_OF_TWO)
+    await press('Try again')
+    expect(await screen.findByText(WORDS)).toBeInTheDocument()
+    await press(VOICE)
+    await press('Stop')
+    await heading(ALL)
+    expect(attempts().at(-1)).toMatchObject({ answer: `${WORDS} ${WORDS}` })
+  })
+
+  test('changing between speaking and writing moves the focus along', async () => {
+    const { press } = await readyToSpeak()
+    await press('Write instead')
+    expect(answerBox()).toHaveFocus()
+    await press('Speak instead')
+    expect(await heading(QUESTION)).toHaveFocus()
   })
 
   test('without permission to check, the words are kept and Smriti asks first', async () => {
@@ -112,12 +145,13 @@ describe('answering by voice', () => {
     const flow = openFlow()
     await flow.startQuestion()
     await flow.press(VOICE)
-    await allowVoice(flow)
+    await flow.allow(MY_VOICE)
+    await heading(QUESTION)
     await flow.press(VOICE)
     await flow.press('Stop')
     await heading(PERMISSION)
     expect(flow.attempts()).toEqual([])
-    await flow.press('Save my choices')
+    await flow.press('Not now')
     await heading(QUESTION)
     expect(answerBox()).toHaveValue(WORDS)
 
@@ -164,7 +198,7 @@ describe('answering by voice', () => {
       expect(attempts()).toEqual([])
       expect(screen.queryByRole('button', { name: AGAIN })).not.toBeInTheDocument()
 
-      await press('Check answer')
+      await press(CHECK)
       await heading(ONE_OF_TWO)
       expect(attempts()).toMatchObject([{ answer: `… ${WORDS} ${WORDS}` }])
     },
@@ -176,7 +210,7 @@ describe('answering by voice', () => {
     await press(VOICE)
     await press('Stop')
     expect(await screen.findByRole('alert')).toHaveTextContent('Smriti has reached its limit for now')
-    expect(answerBox()).toHaveValue('')
+    expect(screen.queryByText('Your answer so far. You can add to it.')).not.toBeInTheDocument()
     await press(AGAIN)
     await heading(ONE_OF_TWO)
   })
@@ -191,8 +225,9 @@ describe('answering by voice', () => {
   })
 
   test('words that make the answer too long wait in the box, which says how much to cut', async () => {
-    const { press, attempts } = await readyToSpeak()
-    fireEvent.change(answerBox(), { target: { value: 'a'.repeat(9_990) } })
+    const { press, box, attempts } = await readyToSpeak()
+    fireEvent.change(await box(), { target: { value: 'a'.repeat(9_990) } })
+    await press('Speak instead')
     await press(VOICE)
     await press('Stop')
     expect(await screen.findByText('47 characters over the limit')).toBeInTheDocument()
@@ -204,14 +239,12 @@ describe('answering by voice', () => {
     flow.server.refuseOnce(HEAR, 'unavailable')
     await flow.press(VOICE)
     await flow.press('Stop')
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Voice isn’t available right now. Type your answer instead.')
-    // It comes before the box, where the student is looking.
-    expect(alert.compareDocumentPosition(answerBox())).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Voice isn’t available right now. Type your answer instead.')
+    expect(button('Write instead')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: AGAIN })).not.toBeInTheDocument()
     expect(flow.microphone.isOn()).toBe(false)
     await flow.write('Cold')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ONE_OF_TWO)
   })
 
@@ -223,46 +256,46 @@ describe('answering by voice', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Checking took too long')
     expect(answerBox()).toHaveValue(WORDS)
     expect(screen.queryByRole('button', { name: AGAIN })).not.toBeInTheDocument()
-    await press('Check answer')
+    await press(CHECK)
     await heading(ONE_OF_TWO)
     const [first, second] = attempts()
     expect(second).toEqual(first)
     expect(server.sentTo(HEAR)).toHaveLength(1)
   })
 
-  test('saying no to voice keeps writing and leaves the microphone off', async () => {
+  test('saying no to voice leaves the microphone off, and writing stays possible', async () => {
     const microphone = connectMicrophone()
     const { startQuestion, press, write, server } = openFlow()
     await startQuestion()
-    await write('Cold')
     await press(VOICE)
-    await press('Save my choices')
+    await heading(PERMISSION)
+    await press('Not now')
     await heading(QUESTION)
+    await write('Cold')
     expect(answerBox()).toHaveValue('Cold')
     expect(microphone.getUserMedia).not.toHaveBeenCalled()
     expect(server.sentTo(HEAR)).toEqual([])
   })
 
-  test('the answer cannot be checked with the button while the student is still speaking', async () => {
-    const { press, write, attempts } = await readyToSpeak()
-    await write('Cold')
+  test('while the student speaks, only Stop and Back can be pressed', async () => {
+    const { press } = await readyToSpeak()
     await press(VOICE)
     await screen.findByRole('button', { name: 'Stop' })
-    expect(button('Check answer')).toHaveAttribute('aria-disabled', 'true')
-    await press('Check answer')
-    expect(attempts()).toEqual([])
+    expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Back', 'Stop'])
     await press('Stop')
     await heading(ONE_OF_TWO)
-    expect(attempts()).toHaveLength(1)
   })
 
-  test('the box cannot be changed while the words are written down', async () => {
-    const { press, server } = await readyToSpeak()
+  test('while the words are written down, writing and a new recording have to wait', async () => {
+    const { press, server, microphone } = await readyToSpeak()
     const release = server.holdOnce(HEAR)
     await press(VOICE)
     await press('Stop')
     await screen.findByText('Writing down what you said…')
-    await waitFor(() => expect(answerBox()).toHaveAttribute('readonly'))
+    await press('Write instead')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    await press(VOICE)
+    expect(microphone.getUserMedia).toHaveBeenCalledOnce()
     release()
     await heading(ONE_OF_TWO)
   })
@@ -286,26 +319,23 @@ describe('answering by voice', () => {
     expect(button(VOICE)).toHaveAttribute('aria-disabled', 'false')
   })
 
-  test.each([['Back'], ['Show in book'], ['Your data'], ['Change what you share']])(
-    'leaving with %s turns the microphone off and throws the recording away',
-    async (name) => {
-      const { press, microphone, server } = await readyToSpeak()
-      await press(VOICE)
-      await screen.findByRole('button', { name: 'Stop' })
-      expect(microphone.isOn()).toBe(true)
-      await press(name)
-      await waitFor(() => expect(microphone.isOn()).toBe(false))
-      expect(server.sentTo(HEAR)).toEqual([])
-    },
-  )
+  test('going back turns the microphone off and throws the recording away', async () => {
+    const { press, microphone, server } = await readyToSpeak()
+    await press(VOICE)
+    await screen.findByRole('button', { name: 'Stop' })
+    expect(microphone.isOn()).toBe(true)
+    await press('Back')
+    await waitFor(() => expect(microphone.isOn()).toBe(false))
+    expect(server.sentTo(HEAR)).toEqual([])
+  })
 
   test('leaving before the browser gets its answer never leaves the microphone on', async () => {
     const { press, microphone } = await readyToSpeak()
     const allow = microphone.holdQuestion()
     await press(VOICE)
     await screen.findByText('Waiting for your microphone…')
-    await press('Your data')
-    await heading('Your data')
+    await press('Back')
+    await heading(TITLE)
     allow()
     await waitFor(() => expect(microphone.getUserMedia).toHaveBeenCalledOnce())
     await waitFor(() => expect(microphone.isOn()).toBe(false))
@@ -374,7 +404,7 @@ describe('listening to the feedback', () => {
     await press(LISTEN)
     await heading(PERMISSION)
     expect(server.sentTo(SPEAK)).toEqual([])
-    await allowVoice({ press, server, ...flow })
+    await flow.allow(MY_VOICE)
 
     await player()
     expect(screen.getByRole('heading', { name: ONE_OF_TWO })).toBeInTheDocument()
@@ -388,7 +418,7 @@ describe('listening to the feedback', () => {
   test('saying no goes back to the feedback without any sound', async () => {
     const { press, server } = await getFeedback()
     await press(LISTEN)
-    await press('Save my choices')
+    await press('Not now')
     await heading(ONE_OF_TWO)
     expect(button(LISTEN)).toBeInTheDocument()
     expect(server.sentTo(SPEAK)).toEqual([])
@@ -397,28 +427,28 @@ describe('listening to the feedback', () => {
   test('coming back keeps the sound without paying or playing again, until there is new feedback', async () => {
     const { press, server, play, ...flow } = await getFeedback()
     await press(LISTEN)
-    await allowVoice({ press, server, ...flow })
+    await flow.allow(MY_VOICE)
     await player()
-    await press('Your data')
+    await press('Try again')
     await press('Back')
     expect((await player()).src).toMatch(/^blob:/)
     expect(play).toHaveBeenCalledOnce()
     expect(server.sentTo(SPEAK)).toHaveLength(1)
 
     await press('Try again')
-    await press('Check answer')
-    await heading('You remembered every idea')
+    await press(CHECK)
+    await heading(ALL)
     expect(button(LISTEN)).toBeInTheDocument()
   })
 
   test.each([
     ['in_progress', /^The sound isn’t ready yet\. You can try again in 2 seconds\.$/, true],
-    ['request_conflict', /^We couldn’t get the sound\. Press Listen to the feedback again\.$/, false],
+    ['request_conflict', /^We couldn’t get the sound\. Press Listen again\.$/, false],
   ] as const)('%s is about the sound, and the next press works', async (code, message, sameId) => {
     const { press, server, ...flow } = await getFeedback()
     server.refuseOnce(SPEAK, code, code === 'in_progress' ? { 'Retry-After': '2' } : {})
     await press(LISTEN)
-    await allowVoice({ press, server, ...flow })
+    await flow.allow(MY_VOICE)
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
     await press(LISTEN)
     await player()
@@ -426,19 +456,11 @@ describe('listening to the feedback', () => {
     expect(second?.id === first?.id).toBe(sameId)
   })
 
-  test('the voice choice says that checking needs the other one', async () => {
-    const { press } = await getFeedback()
-    await press(LISTEN)
-    expect(await screen.findByRole('checkbox', { name: 'Let me use my voice' })).toHaveAccessibleDescription(
-      /To have it checked, also tick “Check my written answers”\.$/,
-    )
-  })
-
   test('a problem is explained, the written feedback stays, and the next press works', async () => {
     const { press, server, ...flow } = await getFeedback()
     server.refuseOnce(SPEAK, 'unavailable')
     await press(LISTEN)
-    await allowVoice({ press, server, ...flow })
+    await flow.allow(MY_VOICE)
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Voice isn’t available right now. You can still read your feedback here.',
     )

@@ -45,8 +45,8 @@ type Flow = ReturnType<typeof openFlow>
 /** Chooses a PDF that holds only pictures. */
 async function chooseScan(total: number, server = connectTestServer()) {
   const flow = openFlow(server)
-  await flow.press('Add a book')
-  await heading('Add a book')
+  await flow.press('Use my own book')
+  await heading('Where is your book?')
   const pdf = makePdf(Array.from({ length: total }, () => []))
   await flow.user.upload(screen.getByLabelText('PDF file'), new File([pdf], 'Old_book.pdf', { type: 'application/pdf' }))
   return flow
@@ -96,7 +96,7 @@ test('only the chosen pages are sent, and the student checks their text before i
 
   expect((await textBox()).value).toMatch(/^बीज सोते हैं।\n\nRoots take in water from the soil\./)
   expect(screen.getByText(/some words can be wrong/)).toHaveTextContent('Tables, pictures, footnotes and page numbers are left out.')
-  expect(box('Name')).toHaveValue('Old book')
+  expect(box('Name of the book')).toHaveValue('Old book')
 
   fireEvent.change(await textBox(), { target: { value: 'Seeds sleep. They wake up in spring.' } })
   await flow.press('Read it first')
@@ -257,13 +257,13 @@ describe('a page that is still being drawn', () => {
 
 test('a chosen scan survives another screen, and can be removed', async () => {
   const flow = await openScan(2)
-  await flow.press('Your books')
+  await flow.goTo('My books')
   await flow.press('Add a book')
   await flow.press('Go on with Old book')
   await heading(PICTURES)
   await flow.press('Remove Old book')
-  await heading('Add a book')
-  expect(button('Choose a PDF')).toBeInTheDocument()
+  await heading('Where is your book?')
+  expect(button('A PDF file')).toBeInTheDocument()
 })
 
 test('where the server does not offer it, the old message stays', async () => {

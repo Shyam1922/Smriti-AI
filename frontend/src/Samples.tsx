@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Library, LibraryEntry, Missed as MissedIdeas, MissedItem, OpenChallenge } from './api/types'
 import { AddBook } from './components/AddBook'
 import { ChoosePages, PasteText } from './components/BookDetails'
+import { BookMenu, Books } from './components/Books'
 import { Feedback, type FeedbackResult } from './components/Feedback'
 import { Home } from './components/Home'
 import { Missed } from './components/Missed'
@@ -23,6 +24,8 @@ const swatches = [
 
 type HomeSample = { name: string; shelf: Shelf }
 type MissedSample = { name: string; missed: MissedIdeas; language: string }
+type BooksSample = { name: string; covers: Shelf }
+type BookSample = { name: string; entry: LibraryEntry; hidden?: boolean }
 type AddSample = { name: string; added: BookDraft; scanned?: { leftOut: number } }
 
 type ReaderSample = {
@@ -287,6 +290,12 @@ const homeSamples: HomeSample[] = [
     },
   },
 ]
+const bookSamples: (BooksSample | BookSample)[] = [
+  { name: 'Few books', covers: { library: library(savedOn(monsoon, 1), seedBook), reviews: [], nextReview: null } },
+  { name: 'No more books', covers: homeSamples.at(-1)?.shelf ?? firstHome.shelf },
+  { name: 'Own book', entry: { ...savedOn(monsoon, 2), missed: 3 } },
+  { name: 'Hidden page', entry: savedOn(seedOpen, 2), hidden: true },
+]
 const monsoonText =
   'In summer, land heats up faster than the sea. The warm air over the land rises and leaves low pressure behind. Moist air from the sea flows in to fill it and brings rain.'
 const chosenPdf = (pages: string[]): BookDraft => ({
@@ -383,7 +392,8 @@ const missedSamples: MissedSample[] = [
 ]
 
 const sampleGroups = [
-  { title: 'Your books', samples: homeSamples },
+  { title: 'Home', samples: homeSamples },
+  { title: 'My books', samples: bookSamples },
   { title: 'Add a book', samples: addSamples },
   { title: 'Reading screen', samples: readerSamples },
   { title: 'Recall screen', samples: recallSamples },
@@ -391,7 +401,7 @@ const sampleGroups = [
   { title: 'What you missed', samples: missedSamples },
 ]
 
-type Sample = HomeSample | AddSample | ReaderSample | RecallSample | FeedbackSample | MissedSample
+type Sample = HomeSample | BooksSample | BookSample | AddSample | ReaderSample | RecallSample | FeedbackSample | MissedSample
 
 function SampleAdd({ sample, onAdd }: { sample: AddSample; onAdd: () => void }) {
   const [draft, setDraft] = useState(sample.added)
@@ -436,7 +446,8 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
         onPress('')
       }}
       onSavePlace={() => setSavedPage(number)}
-      onAnswer={() => onPress('Ask me about this page')}
+      onAnswer={() => onPress('Hide the page and ask me')}
+      onBooks={() => onPress('Go to my books')}
     />
   )
 }
@@ -446,6 +457,7 @@ function SampleReader({ sample, onPress }: { sample: ReaderSample; onPress: (but
 export function Samples() {
   const [selected, setSelected] = useState<Sample>(firstHome)
   const [draft, setDraft] = useState('')
+  const [isWriting, setIsWriting] = useState(true)
   const [pressed, setPressed] = useState('')
 
   return (
@@ -485,13 +497,25 @@ export function Samples() {
         {'shelf' in selected ? (
           <Home
             shelf={selected.shelf}
-            greeting
             onAnswer={(_, page) => setPressed(`Answer about page ${page}`)}
             onRead={(_, page) => setPressed(`Read page ${page}`)}
-            onTry={() => setPressed('Try it')}
-            onDelete={() => setPressed('Delete')}
-            onMissed={() => setPressed('What you missed in this book')}
             onAdd={() => setPressed('Add a book')}
+          />
+        ) : 'covers' in selected ? (
+          <Books
+            shelf={selected.covers}
+            onOpen={({ title }) => setPressed(title)}
+            onAdd={() => setPressed('Add a book')}
+          />
+        ) : 'entry' in selected ? (
+          <BookMenu
+            entry={selected.entry}
+            isHidden={() => selected.hidden ?? false}
+            onRead={(page) => setPressed(`Read page ${page}`)}
+            onAnswer={(page) => setPressed(`Answer about page ${page}`)}
+            onAsk={() => setPressed('Ask me a question')}
+            onMissed={() => setPressed('Practise what I missed')}
+            onDelete={() => setPressed('Delete this book')}
           />
         ) : 'missed' in selected ? (
           <Missed
@@ -506,6 +530,8 @@ export function Samples() {
           <SampleReader key={selected.name} sample={selected} onPress={setPressed} />
         ) : 'feedback' in selected ? (
           <Feedback
+            title={firstReader.title}
+            titleLanguage="en"
             question={selected.question}
             questionLanguage={selected.questionLanguage}
             answer={selected.answer}
@@ -516,11 +542,16 @@ export function Samples() {
             onTryAgain={() => setPressed('Try again')}
             onFix={() => setPressed('Change my answer')}
             onNext={() => setPressed('Next question')}
-            onShowInBook={() => setPressed('Show in book')}
+            onShowInBook={() => setPressed('Look at the page')}
+            onBooks={() => setPressed('Go to my books')}
           />
         ) : (
           <Recall
             key={selected.name}
+            title={firstReader.title}
+            titleLanguage="en"
+            isWriting={isWriting}
+            onWritingChange={setIsWriting}
             page={2}
             question={selected.question}
             questionLanguage={selected.questionLanguage}
@@ -531,8 +562,8 @@ export function Samples() {
               setPressed('')
             }}
             sourceViewed={selected.sourceViewed}
-            onCheck={() => setPressed('Check answer')}
-            onShowInBook={() => setPressed('Show in book')}
+            onCheck={() => setPressed('Check my answer')}
+            onShowInBook={() => setPressed('Look at the page')}
             onReplace={selected.canReplace ? () => setPressed('Ask me something else') : undefined}
           />
         )}

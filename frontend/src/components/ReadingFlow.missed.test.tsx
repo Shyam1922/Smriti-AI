@@ -1,13 +1,13 @@
 import { screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALL, button, heading, ONE_OF_TWO, openFlow, QUESTION } from '../test-flow'
+import { ALL, button, CHECK, heading, ONE_OF_TWO, openFlow, QUESTION, TITLE } from '../test-flow'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
 
-const SEE = 'What you missed in this book (1)'
+const SEE = 'Practise what I missed (1)'
 const PAGE = 'What you missed'
 const ROUTE = 'POST /books/seed/missed'
 const NOTE = /This shows the answers/
@@ -45,13 +45,14 @@ test('asks for the language of the last feedback, also on a later visit, until t
 
   flow.server.changeOnce('POST /sessions', (session) => ({ ...session, feedback_languages: ['en', 'hi'] }))
   const later = flow.reload()
+  await later.openBook(TITLE)
   await later.press(SEE)
   await heading(PAGE)
   expect(flow.server.sentTo(ROUTE)).toMatchObject([{ body: { language: 'hi' } }])
   expect(screen.getByText('छूट गया')).toHaveAttribute('lang', 'hi')
 
   expect(localStorage).toHaveLength(1)
-  await later.press('Your data')
+  await later.goTo('Settings')
   await later.press('Delete my data')
   await later.press('Yes, delete my data')
   await heading('Your data is deleted')
@@ -63,9 +64,9 @@ test('answering again counts as answering with help, and clears the list', async
   await flow.press(SEE)
   await flow.press('Ask me again')
   await heading(QUESTION)
-  expect(screen.getByText(/You opened the book for this question/)).toBeInTheDocument()
+  expect(await flow.helpNote()).toMatch(/You looked at it for this question/)
 
-  await flow.press('Check answer')
+  await flow.press(CHECK)
   await heading(ALL)
   expect(flow.attempts().map(({ source_viewed }) => source_viewed)).toEqual([false, true])
   expect(screen.queryByRole('button', { name: SEE })).not.toBeInTheDocument()
@@ -82,15 +83,14 @@ test('Back never leads from a question to its answers', async () => {
   expect(screen.queryByText(IDEA)).not.toBeInTheDocument()
 })
 
-test('the book card offers it too, and stops warning once it was opened', async () => {
+test('the book’s own screen offers it too, and stops warning once it was opened', async () => {
   const flow = await missOne()
-  await flow.press('Your books')
-  await heading('Your books')
+  await flow.openBook(TITLE)
   expect(button(SEE)).toHaveAccessibleDescription(NOTE)
   await flow.press(SEE)
   await heading(PAGE)
-  await flow.press('Your books')
-  await heading('Your books')
+  await flow.press('Back')
+  await heading(TITLE)
   expect(button(SEE)).not.toHaveAccessibleDescription()
 })
 

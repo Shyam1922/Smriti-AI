@@ -41,7 +41,7 @@ describe('pasting text', () => {
 
   test('it is sent exactly as pasted, whichever button is pressed', async () => {
     const { onAdd, press } = showDetails()
-    paste(box('Name'), ' पौधे 🌱')
+    paste(box('Name of the book'), ' पौधे 🌱')
     paste(box(TEXT), '  Roots.\n\n\tStems <b>carry</b> water.\n')
     await press('Ask me questions')
     await press('Read it first')
@@ -61,7 +61,7 @@ describe('pasting text', () => {
   test.each([
     ['nothing at all', '', '', TEXT, 'Paste some text first.'],
     ['a blank text', 'Plants', ' \n ', TEXT, 'Paste some text first.'],
-    ['a long name', 'a'.repeat(81), 'Roots.', 'Name', 'Shorten the name by 1 character.'],
+    ['a long name', 'a'.repeat(81), 'Roots.', 'Name of the book', 'Shorten the name by 1 character.'],
     ['a long text', 'Plants', 'a'.repeat(LIMIT + 1234), TEXT, 'Shorten the text by 1,234 characters.'],
   ])('%s: the box says what to change and gets the focus, and nothing is sent', async (_name, title, text, name, message) => {
     const { onAdd, press } = showDetails({ title, text })
@@ -88,8 +88,8 @@ describe('pasting text', () => {
     showDetails()
     paste(box(TEXT), 'Page one.\fPage two.\vLine\u0085next\u0000 \u0007end\tand\ud800 more')
     expect(box(TEXT)).toHaveValue('Page one.\nPage two.\nLine\nnext end\tand more')
-    paste(box('Name'), 'Plant\ttransport\u2028again')
-    expect(box('Name')).toHaveValue('Plant transport again')
+    paste(box('Name of the book'), 'Plant\ttransport\u2028again')
+    expect(box('Name of the book')).toHaveValue('Plant transport again')
   })
 })
 
@@ -120,10 +120,10 @@ describe('choosing a PDF', () => {
   test('a PDF from before can be used again, and pasting stays possible', async () => {
     const onContinue = vi.fn<() => void>()
     const { user, onPaste } = showChoice({ name: 'Plant life', onContinue })
-    expect(screen.getByRole('button', { name: 'Choose another PDF' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Another PDF file' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Go on with Plant life' }))
     expect(onContinue).toHaveBeenCalledOnce()
-    await user.click(screen.getByRole('button', { name: 'Paste the text instead' }))
+    await user.click(screen.getByRole('button', { name: 'Text I copied' }))
     expect(onPaste).toHaveBeenCalledOnce()
   })
 
@@ -146,9 +146,8 @@ describe('choosing a PDF', () => {
   ])('a PDF with %s is offered as a scan where Smriti can read those', async (_name, content, pages) => {
     const onScan = vi.fn<(name: string, file: File, pages: number) => void>()
     const { onRead, choose } = showChoice(null, onScan)
-    expect(screen.getByRole('button', { name: 'Choose a PDF' })).toHaveAccessibleDescription(
-      expect.stringContaining('it asks you before it sends any of them'),
-    )
+    expect(screen.getByRole('button', { name: 'A PDF file' })).toHaveAccessibleDescription(/Scanned pages work too/)
+    expect(screen.getByText(/it asks you before it sends any of them/)).toBeInTheDocument()
     await choose(content, 'Old_book.pdf')
     await vi.waitFor(() => expect(onScan).toHaveBeenCalledExactlyOnceWith('Old book', expect.any(File), pages))
     expect(onRead).not.toHaveBeenCalled()
@@ -171,7 +170,7 @@ describe('choosing a PDF', () => {
     const opening = new Promise<ArrayBuffer>((resolve) => waiting.push(resolve))
     await upload(Object.defineProperty(file, 'arrayBuffer', { value: () => opening }))
     await user.click(await screen.findByRole('button', { name: 'Stop' }))
-    expect(screen.getByRole('button', { name: 'Choose a PDF' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'A PDF file' })).toHaveFocus()
     waiting[0]?.(content)
     await new Promise((done) => setTimeout(done, 200))
     expect(onRead).not.toHaveBeenCalled()
@@ -183,7 +182,7 @@ describe('choosing the pages of a PDF', () => {
   test('its name, size and start are shown, and it can be removed', async () => {
     const { press, onRemove } = showDetails(pdfDraft(['Roots take in water.', 'Leaves make food.']))
     expect(screen.getByText('2 pages').parentElement).toHaveTextContent('plants2 pages')
-    expect([box('From').value, box('to').value, box('Name').value]).toEqual(['1', '2', 'Plants'])
+    expect([box('From').value, box('to').value, box('Name of the book').value]).toEqual(['1', '2', 'Plants'])
     expect(screen.getByText('How it starts').parentElement).toHaveTextContent('Roots take in water.')
     await press('Remove plants')
     expect(onRemove).toHaveBeenCalledOnce()

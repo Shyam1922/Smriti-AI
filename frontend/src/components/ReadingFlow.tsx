@@ -10,22 +10,25 @@ import { forgetDrafts, keepDraft, keptDraft } from '../lib/draft'
 import { forgetLanguage, keepLanguage, lastLanguage } from '../lib/lastLanguage'
 import { joinPages } from '../lib/pdfText'
 import type { Practice } from '../lib/practice'
-import { findEntry, findQuestion, isFirstVisit, mustStayHidden, type Shelf } from '../lib/shelf'
+import { findEntry, findQuestion, mustStayHidden, type Shelf } from '../lib/shelf'
 import { useScans } from '../lib/useScans'
 import { useTrail } from '../lib/useTrail'
 import { AddBook } from './AddBook'
 import { ChoosePages, PasteText, type FirstStep } from './BookDetails'
+import { BookMenu, Books } from './Books'
+import type { Choice, Choices } from './Choices'
 import { Feedback } from './Feedback'
-import { Header } from './Header'
+import { Header, type Tab } from './Header'
 import { HiddenPage } from './HiddenPage'
 import { Home } from './Home'
 import { Missed } from './Missed'
-import { Permission, type Choices } from './Permission'
+import { Permission } from './Permission'
 import { Reader } from './Reader'
 import { Recall } from './Recall'
 import { ScanPages } from './ScanPages'
+import { ConfirmDelete, ConfirmDeleteBook, DataDeleted, Settings } from './Settings'
 import { Status } from './Status'
-import { ConfirmDelete, ConfirmDeleteBook, DataDeleted, YourData } from './YourData'
+import { BackContext } from './ui'
 
 type Opened = { shelf: Shelf; consent: Consent | null; feedbackLanguages: string[]; scans: boolean }
 
@@ -72,14 +75,14 @@ export function ReadingFlow({ practice, notice = practice?.notice }: ReadingFlow
 
   let content = (
     <>
-      <Header notice={notice} />
+      <Header />
       <Opening key={visit} onOpen={setOpened} onTryAgain={openAgain} />
     </>
   )
   if (isDeleted) {
     content = (
       <>
-        <Header notice={notice} />
+        <Header />
         <DataDeleted onStartAgain={openAgain} />
       </>
     )
@@ -87,7 +90,6 @@ export function ReadingFlow({ practice, notice = practice?.notice }: ReadingFlow
     content = (
       <Session
         opened={opened}
-        notice={notice}
         practice={practice}
         top={top}
         // The page doesn't take the focus when it first loads, only after a press here.
@@ -99,7 +101,8 @@ export function ReadingFlow({ practice, notice = practice?.notice }: ReadingFlow
   }
 
   return (
-    <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
+    <div ref={top} className="flex flex-1 flex-col">
+      {notice && <p className="text-soft pt-4 text-sm">{notice}</p>}
       {content}
     </div>
   )
@@ -136,7 +139,8 @@ function Opening({ onOpen, onTryAgain }: OpeningProps) {
 }
 
 type Screen =
-  | 'home'
+  | Tab
+  | 'book'
   | 'add'
   | 'paste'
   | 'pages'
@@ -148,12 +152,14 @@ type Screen =
   | 'permission'
   | 'feedback'
   | 'missed'
-  | 'data'
   | 'delete'
 
 /** Back never leads to these once the book is added. */
 const ADDING: Screen[] = ['add', 'paste', 'pages', 'scan', 'scanned']
 
+const isTab = (screen: Screen): screen is Tab => screen === 'home' || screen === 'books' || screen === 'settings'
+
+const ASKING = 'Getting your question…'
 const HEARING = 'Writing down what you said…'
 const CHECKING = 'Checking your answer…'
 const SUMMARISING = 'Collecting what you missed. This can take up to 20 seconds…'
@@ -198,7 +204,6 @@ const titleOf = (name: string) => cleanTitle(Array.from(name).slice(0, TITLE_LIM
 
 type SessionProps = {
   opened: Opened
-  notice: string | undefined
   practice: Practice | undefined
   top: RefObject<HTMLDivElement | null>
   takeFocus: boolean
@@ -209,12 +214,13 @@ type SessionProps = {
 
 /** Add a book, answer a question about it from memory, see feedback, then try again.
  *  Every step goes through the API, and a screen changes only when the server agrees. */
-function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDeleted }: SessionProps) {
+function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: SessionProps) {
   const [consent, setConsent] = useState(opened.consent)
   const [shelf, setShelf] = useState(opened.shelf)
   /** The page that was loaded last. It isn't always on the screen. */
   const [page, setPage] = useState<Page | null>(null)
-  const [greeting, setGreeting] = useState(!isFirstVisit(opened.shelf))
+  /** The book that was opened last from the student's books. */
+  const [chosenId, setChosenId] = useState('')
   /** The book the student is about to add. */
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const scans = useScans()
@@ -224,6 +230,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const [question, setQuestion] = useState<OpenChallenge | null>(null)
   // These two belong to the question and are cleared only when a new one arrives.
   const [answer, setAnswer] = useState('')
+  const [isWriting, setIsWriting] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   /** The next page that can have a question, or null. */
   const [nextPage, setNextPage] = useState<number | null>(null)
@@ -241,8 +248,6 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
 
   const [waiting, setWaiting] = useState('')
   const [problem, setProblem] = useState<ApiError | null>(null)
-  /** True when these two belong to a recording, so they are shown at its button. */
-  const [byVoice, setByVoice] = useState(false)
   const busy = useRef(false)
   const unfinished = useRef(new Map<string, string>())
   /** Counts what may change the shelf, so that an older reply never replaces a newer one. */
@@ -251,7 +256,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   /** What gets the focus on a new screen. The very first one leaves it alone. */
   const [start, setStart] = useState<{ at: 'h2' | 'textarea' | null }>({ at: takeFocus ? 'h2' : null })
 
-  const { screen, previous, go, back, ...moves } = useTrail<Screen>(
+  const { screen, go, back, ...moves } = useTrail<Screen>(
     'home',
     () => busy.current,
     () => {
@@ -270,17 +275,13 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     top.current?.querySelector<HTMLElement>(start.at)?.focus({ preventScroll: start.at === 'h2' })
   }, [start, top])
 
-  const goHome = () => {
-    setGreeting(false)
-    moves.goHome()
-  }
-
+  const { goHome } = moves
   /** For buttons that only change the screen. Like every other press, they wait their turn. */
   const press = (next: Screen) => {
     if (!busy.current) go(next)
   }
-  const pressBack = (past?: Screen[]) => {
-    if (!busy.current) back(past)
+  const pressBack = () => {
+    if (!busy.current) back()
   }
 
   /** Asks the server again for the books, open questions and reviews. */
@@ -296,11 +297,10 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const refreshQuietly = () => refresh().catch(() => null)
 
   /** Runs one action and says whether it worked. Another press is ignored until it ends. */
-  const act = async (message: string, action: () => Promise<void>, isVoice = false) => {
+  const act = async (message: string, action: () => Promise<void>) => {
     if (busy.current) return false
     busy.current = true
     changes.current += 1
-    setByVoice(isVoice)
     setWaiting(message)
     setProblem(null)
     try {
@@ -419,11 +419,13 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const showInBook = ({ book_id, page: number }: OpenChallenge) =>
     act('Opening the book…', () => showPage(book_id, number, true))
 
-  const showBooks = () =>
-    act('Opening your books…', async () => {
-      await refresh()
-      goHome()
-    })
+  const openTab = (tab: Tab) => {
+    if (busy.current) return
+    if (tab === 'home') goHome()
+    else moves.goToTab(tab)
+    // The books that are known already are shown at once.
+    void refreshQuietly()
+  }
 
   const savePlace = (bookId: string, number: number) =>
     act('Saving your place…', async () => {
@@ -503,20 +505,23 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       forgetDrafts(open.map(({ challenge_id }) => challenge_id))
       if (page?.book_id === book_id) setPage(null)
       if (question?.book_id === book_id) showQuestion(null)
-      setBookToDelete(null)
       setShelf((before) => ({
         ...before,
         library: { ...before.library, books: before.library.books.filter(({ book }) => book.book_id !== book_id) },
         reviews: before.reviews.filter((review) => review.book_id !== book_id),
       }))
       await refreshQuietly()
-      goHome()
+      setBookToDelete(null)
+      moves.goToTab('books')
     })
 
   /** Puts another question on the answer screen. The same question keeps its answer and hint. */
   const showQuestion = (next: OpenChallenge | null) => {
     if (next?.challenge_id !== question?.challenge_id) {
-      setAnswer(next ? keptDraft(next.challenge_id) : '')
+      const kept = next ? keptDraft(next.challenge_id) : ''
+      setAnswer(kept)
+      // What was written before is best finished by writing.
+      setIsWriting(kept !== '')
       setWasSpoken(false)
       setResult(null)
       setNextPage(null)
@@ -553,17 +558,21 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   }
 
   const startRecall = (bookId: string, number: number) => {
+    // Asked once, before the first question, so nothing stands between a question and its answer.
+    if (consent === null) return ask({ action: 'question', bookId, page: number })
     const isKnown =
       findQuestion(library, bookId, number) ||
       shelf.reviews.some((due) => due.book_id === bookId && due.page === number)
-    return act(isOwn(bookId) && !isKnown ? WRITING : 'Getting your question…', () => openQuestion(bookId, number))
+    return act(isOwn(bookId) && !isKnown ? WRITING : ASKING, () => openQuestion(bookId, number))
   }
 
-  const trySample = (book: Book) =>
-    act('Getting your question…', async () => {
-      const found = await findPage(book, 1)
-      if (!found) return showPage(book.book_id, 1, false)
-      setPage(found)
+  /** Asks about the first page from here on that can have a question. */
+  const askAbout = (book: Book, from: number) =>
+    act(ASKING, async () => {
+      const found = (await findPage(book, from)) ?? (from > 1 ? await findPage(book, 1) : null)
+      if (!found) return showPage(book.book_id, from, false)
+      if (consent === null) return askPermission({ action: 'question', bookId: book.book_id, page: found.page })
+      if (isOwn(book.book_id)) setWaiting(WRITING)
       await openQuestion(book.book_id, found.page)
     })
 
@@ -611,6 +620,11 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     return text
   }
 
+  /** Puts the words into the box, where the student can change them or have them checked again. */
+  const openBox = () => {
+    setIsWriting(true)
+    setStart({ at: 'h2' })
+  }
   const withAnswer = (words: string) => (answer.trim() ? `${answer.trimEnd()} ${words}` : words)
 
   /** Writes down what the student said, then checks it at once. */
@@ -630,6 +644,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
           // The rest can't be sent soon, so the words that arrived aren't left waiting for it.
           if (words && (code === 'rate_limited' || code === 'unavailable')) {
             setAnswer(withAnswer(words))
+            openBox()
             setWasSpoken(true)
             throw new ApiError(code, false, null, partWording)
           }
@@ -640,10 +655,11 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         setAnswer(spoken)
         setWasSpoken(true)
       },
-      true,
     )
-    // An answer that is too long stays in the box, which says how much to cut.
-    if (isHeard && countCharacters(spoken) <= ANSWER_LIMIT) check(current, allowed, spoken, true)
+    if (!isHeard) return
+    // An answer that is too long goes into the box, which says how much to cut.
+    if (countCharacters(spoken) > ANSWER_LIMIT) openBox()
+    else await check(current, allowed, spoken)
   }
 
   const listen = (attemptId: string, allowed: boolean) => {
@@ -654,8 +670,13 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     })
   }
 
-  const check = (current: OpenChallenge, allowed: boolean, text = answer, isVoice = false) => {
-    if (!allowed) return ask({ action: 'check' })
+  const check = async (current: OpenChallenge, allowed: boolean, text = answer) => {
+    if (busy.current) return
+    if (!allowed) {
+      // After a no, the answer waits in the box.
+      setIsWriting(true)
+      return ask({ action: 'check' })
+    }
     const { challenge_id, source_viewed, book_id, page: number } = current
     const book = findEntry(library, book_id)?.book
     const feedback_language = answerLanguage(text, opened.feedbackLanguages)
@@ -678,7 +699,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       // Back doesn't lead to a question that is finished.
       go('feedback', feedback.retry_allowed ? [] : ['recall'])
     }
-    void act(CHECKING, checkIt, isVoice)
+    if (!(await act(CHECKING, checkIt)) && !isWriting) openBox()
   }
 
   const savePermission = async ({ chapters, ...choices }: Choices) => {
@@ -689,9 +710,11 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         setShelf((before) => ({ ...before, library: { ...before.library, chapter_processing } }))
       }
       setConsent(await send(`permission ${JSON.stringify(choices)}`, (id) => api.setConsent(choices, id)))
-      if (askedFor?.action !== 'question' || !chapters) return back()
+      if (askedFor?.action !== 'question') return back()
+      const isOwnBook = isOwn(askedFor.bookId)
+      if (isOwnBook && !chapters) return back()
       // The student waits here for the question, where they pressed the button.
-      setWaiting(WRITING)
+      setWaiting(isOwnBook ? WRITING : ASKING)
       try {
         await openQuestion(askedFor.bookId, askedFor.page)
       } catch (cause) {
@@ -702,7 +725,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       }
     })
     if (!saved || !askedFor || !question || (isOwn(question.book_id) && !chapters)) return
-    if (askedFor.action === 'check' && choices.text_assessment) check(question, true)
+    if (askedFor.action === 'check' && choices.text_assessment) void check(question, true)
     if (askedFor.action === 'replace') replaceQuestion(question, true)
     if (askedFor.action === 'listen' && choices.speech && result) listen(result.attempt_id, true)
   }
@@ -717,6 +740,20 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       setQuestion((now) => (now && isListed(now) ? { ...now, source_viewed: true } : now))
       await refreshQuietly()
       go('missed')
+    })
+
+  /** Saves one switch in the settings at once. */
+  const changeChoice = (choice: Choice, allowed: boolean) =>
+    act('Saving your choice…', async () => {
+      if (choice === 'chapters') {
+        const { chapter_processing } = await send(`chapters ${allowed}`, (id) => api.setChapterConsent(allowed, id), {
+          once: true,
+        })
+        setShelf((before) => ({ ...before, library: { ...before.library, chapter_processing } }))
+        return
+      }
+      const choices = { text_assessment: false, speech: false, ...consent, [choice]: allowed }
+      setConsent(await send(`permission ${JSON.stringify(choices)}`, (id) => api.setConsent(choices, id)))
     })
 
   const deleteData = () =>
@@ -739,16 +776,20 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
   const showHome = () => (
     <Home
       shelf={shelf}
-      greeting={greeting}
-      onTry={(book) => void trySample(book)}
-      onAnswer={(bookId, number) => void startRecall(bookId, number)}
-      onRead={(bookId, number) => void openPage(bookId, number)}
-      onDelete={(book) => {
+      onAnswer={(id, number) => void startRecall(id, number)}
+      onRead={(id, number) => void openPage(id, number)}
+      onAdd={() => press('add')}
+      status={status}
+    />
+  )
+  const showBooks = () => (
+    <Books
+      shelf={shelf}
+      onOpen={({ book_id }) => {
         if (busy.current) return
-        setBookToDelete(book)
-        go('deleteBook')
+        setChosenId(book_id)
+        go('book')
       }}
-      onMissed={(book) => void openMissed(book)}
       onAdd={() => press('add')}
       status={status}
     />
@@ -764,16 +805,47 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     status,
   }
 
-  const wasAsked = consent !== null || library.chapter_processing !== null
+  /** Pages of their own books matter once the student has one, or was asked about them. */
+  const asksAboutChapters = library.chapter_processing !== null || library.books.some(({ kind }) => kind === 'private')
+  /** Null when there is nothing left to show, as after a book was deleted in another tab. */
   const showScreen = () => {
     switch (screen) {
-      case 'data':
+      case 'books':
+        return showBooks()
+      case 'book': {
+        const entry = findEntry(library, chosenId)
+        // The book was deleted in another tab.
+        if (!entry) return null
+        const { book } = entry
         return (
-          <YourData
+          <BookMenu
+            entry={entry}
+            isHidden={(number) => mustStayHidden(library, chosenId, number)}
+            onRead={(number) => void openPage(chosenId, number)}
+            onAnswer={(number) => void startRecall(chosenId, number)}
+            onAsk={(number) => void askAbout(book, number)}
+            onMissed={() => void openMissed(book)}
+            onDelete={() => {
+              if (busy.current) return
+              setBookToDelete(book)
+              go('deleteBook')
+            }}
+            status={status}
+          />
+        )
+      }
+      case 'settings':
+        return (
+          <Settings
             practice={practice}
-            // Not when it was opened from the permission question itself.
-            onPermission={wasAsked && previous !== 'permission' ? () => ask(null) : undefined}
+            choices={{
+              text_assessment: consent?.text_assessment ?? false,
+              speech: consent?.speech ?? false,
+              chapters: asksAboutChapters ? (library.chapter_processing ?? false) : null,
+            }}
+            onChange={(choice, allowed) => void changeChoice(choice, allowed)}
             onDelete={() => press('delete')}
+            status={status}
           />
         )
       case 'delete':
@@ -781,18 +853,18 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
           <ConfirmDelete
             practice={practice}
             onDelete={() => void deleteData()}
-            onKeep={() => pressBack(['data'])}
+            onKeep={pressBack}
             status={status}
           />
         )
       case 'deleteBook':
-        if (!bookToDelete) return showHome()
+        if (!bookToDelete) return null
         return (
           <ConfirmDeleteBook
             book={bookToDelete}
             practice={practice}
             onDelete={() => void deleteBook(bookToDelete)}
-            onKeep={() => pressBack()}
+            onKeep={pressBack}
             status={status}
           />
         )
@@ -860,7 +932,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         return <PasteText {...details} />
       case 'scanned': {
         const { scan } = draft
-        if (!scan) return showHome()
+        if (!scan) return null
         const read = (chooseScans(draft) ?? []).map((number) => scan.read[scanKey(scan.language, number)]?.left_out ?? 0)
         return (
           <PasteText
@@ -877,7 +949,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
           <Permission
             saved={consent}
             savedChapters={library.chapter_processing}
-            asksAboutChapters={library.chapter_processing !== null || library.books.some(({ kind }) => kind === 'private')}
+            asksAboutChapters={asksAboutChapters}
             practice={practice}
             onSave={(choices) => void savePermission(choices)}
             status={status}
@@ -886,7 +958,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       case 'reader': {
         const entry = findEntry(library, page?.book_id)
         // The book was deleted in another tab.
-        if (!page || !entry) return showHome()
+        if (!page || !entry) return null
         const { book, bookmark, open_challenges } = entry
         // Back leads here from a question about this page, and looking at it would count as help.
         if (mustStayHidden(library, page.book_id, page.page)) {
@@ -909,6 +981,8 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
             onTurnPage={(number) => void openPage(book.book_id, number)}
             onSavePlace={() => void savePlace(book.book_id, page.page)}
             onAnswer={() => void startRecall(book.book_id, page.page)}
+            isHiding={waiting === ASKING || waiting === WRITING}
+            onBooks={() => openTab('books')}
             hiddenPages={open_challenges.filter((open) => !open.source_viewed).map((open) => open.page)}
             onContinue={(number) => void startRecall(book.book_id, number)}
             noQuestionNote={entry.kind === 'private' ? NO_QUESTION : undefined}
@@ -918,7 +992,7 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       }
       case 'missed': {
         const book = findEntry(library, missed?.found.book_id)?.book
-        if (!missed || !book) return showHome()
+        if (!missed || !book) return null
         return (
           <Missed
             book={book}
@@ -931,9 +1005,11 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
       }
       case 'feedback': {
         const entry = findEntry(library, question?.book_id)
-        if (!question || !result || !entry) return showHome()
+        if (!question || !result || !entry) return null
         return (
           <Feedback
+            title={entry.book.title}
+            titleLanguage={entry.book.language}
             question={question.question}
             questionLanguage={question.language}
             answer={answer}
@@ -942,14 +1018,21 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
             pageText={page?.text ?? ''}
             pageLanguage={page?.language ?? question.language}
             feedback={result}
-            onTryAgain={() => press('recall')}
+            onTryAgain={() => {
+              if (busy.current) return
+              // The student goes on in the same way: speaking or writing.
+              setIsWriting(!wasSpoken)
+              go('recall')
+            }}
             onFix={() => {
               if (busy.current) return
+              setIsWriting(true)
               go('recall')
               setStart({ at: 'textarea' })
             }}
             onNext={nextPage === null ? undefined : () => void startRecall(question.book_id, nextPage)}
             onShowInBook={() => void showInBook(question)}
+            onBooks={() => openTab('books')}
             missed={
               nextPage === null && entry.missed
                 ? {
@@ -973,11 +1056,15 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
         )
       }
       case 'recall': {
-        if (!question || !findEntry(library, question.book_id)) return showHome()
+        const book = findEntry(library, question?.book_id)?.book
+        if (!question || !book) return null
         const mayCheck = (consent?.text_assessment ?? false) && mayUse(question.book_id)
         const canReplace = library.replaceable_ids.includes(question.challenge_id)
         return (
           <Recall
+            key={question.challenge_id}
+            title={book.title}
+            titleLanguage={book.language}
             page={question.page}
             question={question.question}
             questionLanguage={question.language}
@@ -987,13 +1074,19 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
               setAnswer(text)
               setWasSpoken(false)
             }}
+            isWriting={isWriting}
+            onWritingChange={(next) => {
+              setIsWriting(next)
+              // The button that was pressed is gone, so the focus moves on with the student.
+              setStart({ at: next ? 'textarea' : 'h2' })
+            }}
             sourceViewed={question.source_viewed}
             checking={[HEARING, CHECKING, WRITING].includes(waiting)}
-            onCheck={() => check(question, mayCheck)}
+            onCheck={() => void check(question, mayCheck)}
             onShowInBook={() => void showInBook(question)}
             onReplace={canReplace ? () => replaceQuestion(question, mayUse(question.book_id)) : undefined}
-            status={byVoice ? <Status waiting="" problem={null} action={null} /> : status}
-            permission={consent && { allowed: mayCheck, onChange: () => ask(null) }}
+            status={status}
+            onAllow={consent && !mayCheck ? () => ask(null) : undefined}
             voice={
               !practice
                 ? {
@@ -1009,7 +1102,6 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
                     },
                     onSendAgain: unsent && (() => void sendRecording(question, mayCheck, unsent)),
                     waiting: waiting !== '',
-                    status: byVoice && status,
                   }
                 : undefined
             }
@@ -1021,17 +1113,22 @@ function Session({ opened, notice, practice, top, takeFocus, onNewSession, onDel
     }
   }
 
-  const isDataScreen = screen === 'data' || screen === 'delete'
+  if (hasEnded) {
+    return (
+      <>
+        <Header />
+        {/* Nothing of the old session stays on the screen, because the server has deleted it. */}
+        {status}
+      </>
+    )
+  }
+  const content = showScreen()
+  const shown = content ? screen : 'home'
   return (
-    <div data-busy={waiting ? true : undefined} className="contents">
-      <Header
-        notice={notice}
-        onYourBooks={hasEnded || isDataScreen || screen === 'home' ? undefined : () => void showBooks()}
-        onYourData={hasEnded || isDataScreen ? undefined : () => press('data')}
-        onBack={hasEnded || screen === 'home' ? undefined : () => pressBack()}
-      />
-      {/* Nothing of the old session stays on the screen, because the server has deleted it. */}
-      {hasEnded ? status : showScreen()}
+    // On a phone, the last lines of a main screen would be behind its tabs.
+    <div data-busy={waiting ? true : undefined} className={`flex flex-1 flex-col ${isTab(shown) ? 'pb-28 sm:pb-10' : ''}`}>
+      {isTab(shown) && <Header tab={shown} onTab={openTab} />}
+      <BackContext value={isTab(shown) ? undefined : pressBack}>{content ?? showHome()}</BackContext>
     </div>
   )
 }

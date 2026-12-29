@@ -1,12 +1,13 @@
-import type { ComponentProps, ReactNode } from 'react'
-import type { AssessedIdea } from '../lib/evidence'
+import { useState, type ReactNode } from 'react'
+import { revealPassage, type AssessedIdea } from '../lib/evidence'
 import { feedbackWords } from '../lib/feedbackWords'
 import { reviewLabel } from '../lib/reviewTime'
+import { Flower } from './Flower'
 import { Hint } from './Hint'
 import { Listen, type Listening } from './Listen'
-import { MissedButton } from './Missed'
-import { Passage } from './Passage'
-import { StatusIcon } from './StatusIcon'
+import { MissedButton, type MissedButtonProps } from './Missed'
+import { Sheet } from './Sheet'
+import { Bar, between, heading, Icon, mainButton, More, otherButton, quietButton, Top, TopTitle } from './ui'
 
 export type FeedbackResult = {
   /** Language of the messages and hint. */
@@ -20,6 +21,8 @@ export type FeedbackResult = {
 }
 
 type FeedbackProps = {
+  title: string
+  titleLanguage: string
   question: string
   questionLanguage: string
   answer: string
@@ -35,20 +38,18 @@ type FeedbackProps = {
   /** Left out where no later page can have a question. */
   onNext?: (() => void) | undefined
   onShowInBook: () => void
+  onBooks: () => void
   /** Given at the end of a book, while some of its ideas are still missed. */
-  missed?: ComponentProps<typeof MissedButton> | undefined
+  missed?: MissedButtonProps | undefined
   /** Left out where the feedback can't be read aloud. */
   listening?: Listening | undefined
   /** What the app is waiting for, or what went wrong. */
   status?: ReactNode
 }
 
-const button = 'min-h-12 cursor-pointer rounded-full px-6'
-const link = 'min-h-12 cursor-pointer self-start underline'
-const mainButton = `${button} bg-bottle text-white`
-const otherButton = `${button} border-bottle border-2`
-
 export function Feedback({
+  title,
+  titleLanguage,
   question,
   questionLanguage,
   answer,
@@ -61,70 +62,123 @@ export function Feedback({
   onFix,
   onNext,
   onShowInBook,
+  onBooks,
   missed,
   listening,
   status,
 }: FeedbackProps) {
+  const [needsHelp, setNeedsHelp] = useState(false)
   const { language, result, ideas, hint, retry_allowed, next_review_at } = feedback
   const words = feedbackWords(language)
-  const remembered = ideas.filter((idea) => idea.status === 'covered').length
+  const remembered = ideas.filter((idea) => idea.status === 'covered')
+  // What is missing comes first, because that is what the student works on next.
+  const inOrder = [...ideas.filter((idea) => idea.status !== 'covered'), ...remembered]
+  // If any position is wrong, no sentence of the page is shown at all.
+  const maySee = revealPassage(page, pageText, ideas).some(({ kind }) => kind === 'text')
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h2 lang={words.language} tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
-          {result === 'partial' ? words.partial(remembered, ideas.length) : words[result]}
+    <div className="flex flex-1 flex-col gap-5">
+      <Top line={<p className="text-soft text-[0.95rem] leading-tight">Page {page}</p>}>
+        <TopTitle title={title} language={titleLanguage} />
+      </Top>
+      <div className="flex flex-col gap-4">
+        <div className="flex gap-3.5">
+          {ideas.map(({ idea_id, status: idea }) => (
+            <Flower key={idea_id} status={idea} className={`size-19 ${idea === 'covered' ? 'animate-bloom' : ''}`} />
+          ))}
+        </div>
+        <h2 lang={words.language} tabIndex={-1} className={heading}>
+          {result === 'partial' ? words.partial(remembered.length, ideas.length) : words[result]}
         </h2>
-        <p lang={questionLanguage} className="mt-3">
-          {question}
-        </p>
-        <p className="text-soft mt-3">{wasSpoken ? 'We heard' : 'Your answer'}</p>
-        <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
-        {retry_allowed && (
-          <button type="button" onClick={onFix} className={link}>
-            {wasSpoken ? 'Fix the words' : 'Change my answer'}
-          </button>
+        {next_review_at !== null && !retry_allowed && (
+          <p className="flex gap-2">
+            <Icon name="time" />
+            {reviewLabel(next_review_at)}.
+          </p>
         )}
+        {listening && <Listen {...listening} />}
       </div>
+      <div className={between}>{status}</div>
 
-      <Passage page={page} text={pageText} language={pageLanguage} ideas={ideas} />
-
-      <ul className="flex flex-col gap-4">
-        {ideas.map((idea) => (
-          <li key={idea.idea_id} className="flex gap-3">
-            <StatusIcon status={idea.status} />
-            <div>
-              <p lang={words.language} className="font-medium">
+      <ul className="flex flex-col gap-3.5">
+        {inOrder.map((idea, index) => (
+          <li key={idea.idea_id} className="flex gap-3.5 rounded-2xl bg-white p-4">
+            <Flower status={idea.status} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5 wrap-anywhere">
+              <p lang={words.language} className="font-semibold">
                 {words.status[idea.status]}
               </p>
               <p lang={language}>{idea.message}</p>
+              {idea.status === 'covered' && maySee && (
+                <p lang={pageLanguage} className="font-book text-lg leading-relaxed">
+                  {idea.evidence?.excerpt}
+                </p>
+              )}
+              {index === 0 && hint !== null && <Hint text={hint} language={language} />}
             </div>
           </li>
         ))}
       </ul>
 
-      {hint !== null && <Hint text={hint} language={language} />}
-
-      <div className="flex flex-col gap-3">
-        {listening && <Listen {...listening} />}
-        {status}
+      <More icon="write" label={wasSpoken ? 'What you said' : 'Your answer'}>
+        <p lang={questionLanguage} className="text-soft">
+          {question}
+        </p>
+        <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
         {retry_allowed && (
-          <button type="button" onClick={onTryAgain} className={mainButton}>
-            Try again
+          <button type="button" onClick={onFix} className={`${quietButton} self-start underline`}>
+            {wasSpoken ? 'Fix the words' : 'Change my answer'}
           </button>
         )}
-        {onNext && (
-          <button type="button" onClick={onNext} className={retry_allowed ? otherButton : mainButton}>
-            Next question
-          </button>
+      </More>
+      {missed && <MissedButton {...missed} />}
+
+      <Bar>
+        {retry_allowed ? (
+          <>
+            <button type="button" onClick={onTryAgain} className={mainButton}>
+              Try again
+            </button>
+            <div className="flex justify-between gap-3">
+              <button type="button" onClick={() => setNeedsHelp(true)} className={quietButton}>
+                <Icon name="help" />
+                Help
+              </button>
+              {onNext && (
+                <button type="button" onClick={onNext} className={quietButton}>
+                  Next question
+                  <Icon name="next" className="size-5" />
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={onNext ?? onBooks} className={mainButton}>
+              {onNext ? 'Next question' : 'Go to my books'}
+            </button>
+            <button type="button" onClick={onShowInBook} className={otherButton}>
+              Read the page again
+            </button>
+          </>
         )}
-        {missed && <MissedButton {...missed} />}
-        {/* After the last question, reading is the main thing left to do. */}
-        <button type="button" onClick={onShowInBook} className={retry_allowed || onNext ? link : mainButton}>
-          {retry_allowed ? 'Show in book' : 'Back to the book'}
-        </button>
-        {next_review_at !== null && <p className="text-soft">{reviewLabel(next_review_at)}</p>}
-      </div>
+      </Bar>
+
+      {needsHelp && (
+        <Sheet
+          title="Need help?"
+          items={[
+            {
+              icon: 'read',
+              label: 'Look at the page',
+              note: 'Then answer again from memory. Smriti asks you again in 10 minutes.',
+              onPress: onShowInBook,
+            },
+          ]}
+          closeLabel="Go back"
+          onClose={() => setNeedsHelp(false)}
+        />
+      )}
     </div>
   )
 }

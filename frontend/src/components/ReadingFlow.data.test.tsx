@@ -1,18 +1,31 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, PERMISSION, QUESTION, TITLE, WELCOME } from '../test-flow'
+import {
+  answerBox,
+  type Flow,
+  heading,
+  button,
+  HIDE,
+  HINT,
+  ONE_OF_TWO,
+  openFlow,
+  openReader,
+  PAGE_TWO,
+  PERMISSION,
+  QUESTION,
+  TRY,
+  WELCOME,
+} from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const DELETE = 'DELETE /sessions/current'
 const START = 'POST /sessions'
-const DATA = 'Your data'
+const DATA = 'Settings'
 const CONFIRM = 'Delete your data?'
 const DELETED = 'Your data is deleted'
 const yes = 'Yes, delete my data'
-
-type Flow = ReturnType<typeof openFlow>
 
 const buttonNames = () => screen.getAllByRole('button').map(({ textContent }) => textContent)
 
@@ -20,72 +33,32 @@ const buttonNames = () => screen.getAllByRole('button').map(({ textContent }) =>
 async function draftThenConfirm(flow: Flow) {
   await flow.startQuestion()
   await flow.write('Cold')
-  await flow.press(DATA)
+  await flow.goTo(DATA)
   await flow.press('Delete my data')
   await heading(CONFIRM)
 }
 
-/** Opens a question, writes an answer and goes on from there. */
-async function fromQuestion(more: (flow: Flow) => Promise<unknown>) {
-  const flow = openFlow()
-  await flow.startQuestion()
-  await flow.write('Cold')
-  await more(flow)
-  return flow
-}
-
 describe('your data', () => {
-  const places: [string, string, () => Promise<Flow>][] = [
-    ['the book', TITLE, () => openReader()],
-    ['an open question', QUESTION, () => fromQuestion(async () => undefined)],
-    ['the permission question', PERMISSION, () => fromQuestion((flow) => flow.press('Check answer'))],
-    ['feedback', ONE_OF_TWO, () => fromQuestion((flow) => flow.checkAndAllow())],
-  ]
-  test.each(places)('opens from %s and goes back there, without deleting anything', async (_, title, arrive) => {
-    const flow = await arrive()
-    await heading(title)
-
-    for (const leave of [['Back'], ['Delete my data', 'Keep my data']]) {
-      await flow.press(DATA)
-      expect(await heading(DATA)).toHaveFocus()
-      expect(screen.queryByRole('button', { name: DATA })).not.toBeInTheDocument()
-      expect(flow.container.innerHTML).not.toMatch(PAGE_TWO)
-      for (const name of leave) await flow.press(name)
-      expect(await heading(title)).toHaveFocus()
-    }
-    expect(flow.server.sentTo(DELETE)).toEqual([])
-  })
-
-  test('opens from the first screen of a returning student', async () => {
+  test('is in Settings, next to what may be sent, and shows no text from a book', async () => {
     const flow = openFlow()
     await flow.startQuestion()
-    const { press } = flow.reload()
-    await heading('Welcome back')
-    await press(DATA)
-    await press('Back')
-    expect(await heading('Welcome back')).toHaveFocus()
+    await flow.goTo(DATA)
+    expect(await heading(DATA)).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Your data' })).toBeInTheDocument()
+    expect(screen.getByText('It deletes them 14 days after you last use it.')).toBeInTheDocument()
+    expect(flow.container.innerHTML).not.toMatch(PAGE_TWO)
   })
 
-  test('keeps a half-written answer', async () => {
+  test.each([['Keep my data'], ['Back']])('%s deletes nothing, and a half-written answer is kept', async (name) => {
     const flow = openFlow()
     await draftThenConfirm(flow)
-    await flow.press('Keep my data')
+    await flow.press(name)
+    expect(await heading(DATA)).toHaveFocus()
+    expect(flow.server.sentTo(DELETE)).toEqual([])
+    await flow.press('Home')
+    await flow.press('Continue the question')
     await heading(QUESTION)
     expect(answerBox()).toHaveValue('Cold')
-  })
-
-  test('waits while an answer is being checked, so its feedback is not lost', async () => {
-    const { startQuestion, write, checkAndAllow, press, server } = openFlow()
-    await startQuestion()
-    await write('Cold')
-    const release = server.holdOnce(ATTEMPTS)
-    await checkAndAllow()
-    await screen.findByText('Checking your answer…')
-    await press(DATA)
-    expect(screen.queryByRole('heading', { name: DATA })).not.toBeInTheDocument()
-
-    release()
-    await heading(ONE_OF_TWO)
   })
 
   test('is not offered before the book has opened', async () => {
@@ -102,7 +75,7 @@ describe('deleting', () => {
     const { press } = openFlow()
     await press(DATA)
     await heading(DATA)
-    expect(buttonNames()).toEqual(['Back', 'Delete my data'])
+    expect(buttonNames()).toEqual(['Home', 'My books', 'Settings', 'Delete my data'])
     await press('Delete my data')
     await heading(CONFIRM)
     expect(buttonNames()).toEqual(['Back', 'Keep my data', yes])
@@ -139,15 +112,15 @@ describe('deleting', () => {
 
   test('starts nothing new until the student does, and then carries nothing over', async () => {
     const flow = await openReader()
-    const { press, server, user } = flow
+    const { press, server } = flow
     await press('Next page')
-    await press('Ask me about this page')
+    await press(HIDE)
     await heading(QUESTION)
     await flow.write('Cold')
     await flow.checkAndAllow()
     await heading(ONE_OF_TWO)
     const starts = server.sentTo(START).length
-    await press(DATA)
+    await flow.goTo(DATA)
     await press('Delete my data')
     await press(yes)
 
@@ -160,14 +133,16 @@ describe('deleting', () => {
     expect(server.sentTo(START)).toHaveLength(starts + 1)
     expect(screen.queryByText(/Your place is saved/)).not.toBeInTheDocument()
 
-    await flow.startQuestion()
-    expect(answerBox()).toHaveValue('')
-    expect(screen.queryByText('How do staff know the stored seeds are still usable?')).not.toBeInTheDocument()
-    // Permission went too, so Smriti asks again before it sends an answer.
-    await user.type(answerBox(), 'Dry')
-    await press('Check answer')
+    // Permission went too, so Smriti asks again before the first question.
+    await press(TRY)
+    await press('Next page')
+    await press(HIDE)
     await heading(PERMISSION)
-    expect(screen.getByRole('checkbox', { name: 'Check my written answers' })).not.toBeChecked()
+    for (const choice of screen.getAllByRole('switch')) expect(choice).not.toBeChecked()
+    await press('Not now')
+    await heading(QUESTION)
+    expect(await flow.box()).toHaveValue('')
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
     expect(flow.attempts()).toHaveLength(1)
   })
 
@@ -180,11 +155,14 @@ describe('deleting', () => {
     expect(screen.queryByText(DELETED)).not.toBeInTheDocument()
 
     await flow.press('Keep my data')
+    await heading(DATA)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await flow.goTo('Home')
+    await flow.press('Continue the question')
     await heading(QUESTION)
     expect(answerBox()).toHaveValue('Cold')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    await flow.press(DATA)
+    await flow.goTo(DATA)
     await flow.press('Delete my data')
     await flow.press(yes)
     await heading(DELETED)

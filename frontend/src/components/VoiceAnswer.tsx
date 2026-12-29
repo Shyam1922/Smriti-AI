@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LONGEST_SECONDS, RecordingError, startRecording, toPieces, type Recording } from '../lib/recording'
+import { ThinkingFlower } from './Flower'
 import { WarningIcon } from './Status'
+import { Icon, mainButton, otherButton } from './ui'
 
 export type Voice = {
   /** False until the student allows it. Pressing the button then asks first. */
@@ -21,15 +23,15 @@ export type Voice = {
 type VoiceAnswerProps = Voice & {
   /** Says when a recording starts and ends, so the answer isn't checked in between. */
   onBusyChange: (busy: boolean) => void
+  /** A wide, low button for the bar at the bottom, next to an earlier answer and its hint. */
+  isSmall?: boolean
 }
 
 type Stage = 'idle' | 'starting' | 'recording' | 'preparing'
 
-const otherButton = 'border-bottle min-h-12 cursor-pointer rounded-full border-2 px-6'
-
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-/** Records with one press to start and one to stop, which also sends the answer. Writing always stays possible. */
+/** Records with one press to start and one to stop, which also sends the answer. */
 export function VoiceAnswer({
   allowed,
   onAsk,
@@ -39,13 +41,14 @@ export function VoiceAnswer({
   waiting,
   status,
   onBusyChange,
+  isSmall = false,
 }: VoiceAnswerProps) {
   const [stage, setStage] = useState<Stage>('idle')
   const [seconds, setSeconds] = useState(0)
   const [problem, setProblem] = useState('')
   const recording = useRef<Recording | null>(null)
   const isOpen = useRef(false)
-  /** The student may write while speaking, so the words must reach the answer as it is at the end. */
+  /** The words must reach the question as it is at the end. */
   const finish = useRef(onRecorded)
 
   useEffect(() => {
@@ -110,45 +113,74 @@ export function VoiceAnswer({
 
   let message = ''
   if (stage === 'starting') message = 'Waiting for your microphone…'
-  else if (stage === 'recording') message = 'Recording. Press Stop when you finish.'
+  else if (stage === 'recording') message = 'Listening. Press Stop when you finish.'
   else if (stage === 'preparing') message = 'Writing down what you said…'
 
+  const isRecording = stage === 'recording'
+  const isThinking = stage === 'preparing' || (stage === 'idle' && waiting)
+
+  const label = isRecording ? 'Stop' : 'Tap and say your answer'
+  const icon = isRecording ? 'stop' : 'mic'
+  const smallButton = isThinking ? 'flex min-h-14 cursor-default items-center justify-center' : mainButton
+  const large = (
+    <>
+      {isThinking ? (
+        <ThinkingFlower className="size-31" />
+      ) : (
+        <span className="bg-marigold relative grid size-31 place-items-center rounded-full shadow-[0_7px_0_var(--color-bottle)] group-active:translate-y-1.5 group-active:shadow-[0_1px_0_var(--color-bottle)]">
+          {isRecording && (
+            <>
+              <span className="border-bottle animate-ring absolute inset-0 rounded-full border-3" />
+              <span className="border-bottle animate-ring absolute inset-0 rounded-full border-3 [animation-delay:0.9s]" />
+            </>
+          )}
+          <Icon name={icon} className="size-13" />
+        </span>
+      )}
+      <span className={`text-xl font-semibold ${isThinking ? 'opacity-0' : ''}`}>{label}</span>
+    </>
+  )
+  const small = isThinking ? (
+    <>
+      <ThinkingFlower className="size-14" />
+      <span className="sr-only">{label}</span>
+    </>
+  ) : (
+    <>
+      <Icon name={icon} />
+      {label}
+    </>
+  )
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col gap-2 text-center ${isSmall ? '' : 'flex-1 items-center justify-center py-3'}`}>
       {/* One button for both, so the keyboard focus stays where the student needs it next. */}
       <button
         type="button"
+        data-thinking
         onClick={press}
         aria-disabled={stage === 'starting' || stage === 'preparing' || waiting}
-        className={`${otherButton} flex items-center justify-center gap-2 aria-disabled:cursor-default aria-disabled:opacity-60`}
+        className={
+          isSmall
+            ? smallButton
+            : 'group flex cursor-pointer flex-col items-center gap-5 rounded-3xl px-4 pt-2 aria-disabled:cursor-default'
+        }
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          strokeWidth="2"
-          strokeLinecap="round"
-          className="stroke-bottle size-5 shrink-0"
-        >
-          {stage === 'recording' ? (
-            <rect x="5" y="5" width="14" height="14" rx="2" className="fill-bottle" />
-          ) : (
-            <path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Zm-7 8a7 7 0 0 0 14 0m-7 7v3" />
-          )}
-        </svg>
-        {stage === 'recording' ? 'Stop' : 'Answer by voice'}
+        {isSmall ? small : large}
       </button>
 
-      {stage === 'idle' && (
-        <p className="text-soft">Speak as long as you like. Smriti checks it when you stop.</p>
-      )}
-      <div className="flex gap-2 font-medium empty:hidden">
+      <div className={`flex justify-center gap-2 text-lg empty:hidden ${isSmall ? 'order-first' : ''}`}>
         <output className="empty:hidden">{message}</output>
         {/* The time is only for the eyes. Read out, it would talk over the student. */}
-        {stage === 'recording' && <span aria-hidden="true">{clock(seconds)}</span>}
+        {isRecording && (
+          <span aria-hidden="true" className="font-medium tabular-nums">
+            {clock(seconds)}
+          </span>
+        )}
       </div>
+      {stage === 'idle' && !waiting && !problem && !isSmall && <p className="text-soft">Any language is fine. Hinglish too.</p>}
       {problem && (
-        <p role="alert" className="flex gap-2 font-medium">
+        <p role="alert" className="flex gap-2 rounded-xl bg-white p-3 text-left font-medium">
           <WarningIcon />
           {problem}
         </p>

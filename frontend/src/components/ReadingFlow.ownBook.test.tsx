@@ -1,6 +1,26 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ALL, answerBox, button, heading, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION, TITLE, WELCOME } from '../test-flow'
+import {
+  ALL,
+  answerBox,
+  button,
+  CHECK,
+  type Flow,
+  heading,
+  HIDE,
+  KEEP_READING,
+  MY_ANSWERS,
+  MY_BOOKS,
+  MY_VOICE,
+  NOW,
+  ONE_OF_TWO,
+  openFlow,
+  openReader,
+  PAGE_TWO,
+  QUESTION,
+  TITLE,
+  WELCOME,
+} from '../test-flow'
 import { makePdf } from '../test-pdf'
 import { connectTestServer } from '../test-server'
 
@@ -10,29 +30,32 @@ const TEXT = 'Warm air rises over the land. Moist air flows in from the sea. It 
 const NAME = 'Monsoon winds'
 const OWN = 'What are the two main points on this page?'
 const OTHER = 'How would you explain this page to a friend?'
-const ASK = 'Can Smriti use Sarvam AI for you?'
+const ASK = 'Can Sarvam AI help with your books?'
 const PAGE = 'GET /books/b1/pages/1'
 const ADD = 'POST /books'
 const START = 'POST /challenges'
 const REPLACE = 'POST /challenges/q1/replace'
-const HIDE = 'Ask me about this page'
-const OWN_BOOKS = 'Ask me about my own books'
-const WRITTEN = 'Check my written answers'
-const VOICE = 'Let me use my voice'
-
-type Flow = ReturnType<typeof openFlow>
 
 const pasted = () => screen.getByRole('textbox', { name: 'Text from your book' })
 
 async function fillIn(flow: Flow, text = TEXT, name = NAME) {
+  await flow.goTo('My books')
   await flow.press('Add a book')
-  await flow.press('Paste the text instead')
-  await heading('Paste the text')
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } })
+  await flow.press('Text I copied')
+  await heading('Paste your text')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name of the book' }), { target: { value: name } })
   fireEvent.change(pasted(), { target: { value: text } })
 }
-async function addOwnBook(text = TEXT) {
-  const flow = openFlow()
+/** The server of a student who allowed everything earlier. */
+async function allowAll() {
+  const server = connectTestServer()
+  await elsewhere('POST', '/sessions', {})
+  await elsewhere('PUT', '/sessions/current/consent', { text_assessment: true, speech: true })
+  await elsewhere('PUT', '/sessions/current/chapter-consent', { chapter_processing: true })
+  return server
+}
+async function addOwnBook(text = TEXT, server = connectTestServer()) {
+  const flow = openFlow(server)
   await fillIn(flow, text)
   await flow.press('Read it first')
   await heading(NAME)
@@ -40,17 +63,25 @@ async function addOwnBook(text = TEXT) {
 }
 async function allow(flow: Flow, ...choices: string[]) {
   await heading(ASK)
-  for (const name of choices) await flow.user.click(screen.getByRole('checkbox', { name }))
-  await flow.press('Save my choices')
+  await flow.allow(...choices)
 }
 /** Has an open question about their own book, which can still be replaced. */
 async function askAboutBook(...choices: string[]) {
   const flow = await addOwnBook()
   await flow.press(HIDE)
-  await allow(flow, OWN_BOOKS, ...choices)
+  await allow(flow, MY_BOOKS, ...choices)
   await heading(OWN)
-  await screen.findByRole('button', { name: 'Ask me something else' })
   return flow
+}
+/** Asks for another question. It becomes possible a moment after the question arrived. */
+async function askSomethingElse(flow: Flow) {
+  await vi.waitFor(async () => {
+    await flow.press('Help')
+    if (screen.queryByRole('button', { name: 'Ask me something else' })) return
+    await flow.press('Go back to my answer')
+    throw new Error('another question is not offered')
+  })
+  await flow.press('Ask me something else')
 }
 /** What another tab does, without this one knowing. */
 const elsewhere = (method: string, path: string, body?: object) =>
@@ -86,7 +117,7 @@ describe('adding a book to read it first', () => {
     const [first, second] = flow.server.sentTo(ADD)
     expect(second).toEqual(first)
 
-    await flow.press('Your books')
+    await flow.goTo('My books')
     expect(await screen.findAllByText(NAME)).toHaveLength(1)
   })
 
@@ -105,8 +136,8 @@ describe('adding a book to read it first', () => {
 
   test('from a PDF: only the words of the chosen pages are sent, and they survive another screen', async () => {
     const flow = openFlow()
-    await flow.press('Add a book')
-    await heading('Add a book')
+    await flow.press('Use my own book')
+    await heading('Where is your book?')
     const pdf = makePdf([['Contents of this small book.'], [TEXT], ['The last page is about rivers.']])
     await flow.user.upload(screen.getByLabelText('PDF file'), new File([pdf], 'Monsoon_winds.pdf', { type: 'application/pdf' }))
     const from = await screen.findByRole('textbox', { name: 'From' })
@@ -116,8 +147,8 @@ describe('adding a book to read it first', () => {
     await flow.user.clear(to)
     await flow.user.type(to, '2')
 
-    await flow.press('Your books')
-    await flow.press('Add a book')
+    await flow.goTo('Home')
+    await flow.press('Use my own book')
     await flow.press('Go on with Monsoon winds')
     expect(await screen.findByRole('textbox', { name: 'From' })).toHaveValue('2')
     await flow.press('Read it first')
@@ -132,20 +163,21 @@ describe('adding a book to read it first', () => {
     flow.server.refuseOnce(PAGE, 'unavailable')
     await flow.press('Read it first')
     expect(await screen.findByRole('alert')).toHaveTextContent('This isn’t available right now')
-    expect(await heading('Your books')).toBeInTheDocument()
+    expect(await heading(KEEP_READING)).toBeInTheDocument()
     expect(screen.getByText(NAME)).toBeInTheDocument()
 
     await flow.press('Add a book')
-    await flow.press('Paste the text instead')
+    await flow.press('Text I copied')
     expect(pasted()).toHaveValue('')
   })
 
   test('keeps the text while the student looks at something else', async () => {
     const flow = openFlow()
     await fillIn(flow)
-    await flow.press('Your books')
+    await flow.goTo('Settings')
+    await flow.goTo('My books')
     await flow.press('Add a book')
-    await flow.press('Paste the text instead')
+    await flow.press('Text I copied')
     expect(pasted()).toHaveValue(TEXT)
   })
 
@@ -166,7 +198,7 @@ describe('adding a book to be asked about it', () => {
     const flow = openFlow()
     await fillIn(flow)
     await flow.press(ASK_ME)
-    await allow(flow, OWN_BOOKS, WRITTEN)
+    await allow(flow, MY_BOOKS, MY_ANSWERS)
     expect(await heading(OWN)).toHaveFocus()
     expect(screen.getByText('Page 1')).toBeInTheDocument()
     expect(flow.server.sentTo(ADD)).toHaveLength(1)
@@ -175,7 +207,9 @@ describe('adding a book to be asked about it', () => {
 
     // The book is added, so Back doesn't offer to add it again.
     await flow.press('Back')
-    expect(await heading('Your books')).toHaveFocus()
+    expect(await heading('My books')).toHaveFocus()
+    await flow.press('Home')
+    expect(await heading(NOW)).toHaveFocus()
     expect(button('Continue the question')).toBeInTheDocument()
   })
 
@@ -184,7 +218,7 @@ describe('adding a book to be asked about it', () => {
     await fillIn(flow)
     await flow.press(ASK_ME)
     await allow(flow)
-    expect(await heading('Your books')).toHaveFocus()
+    expect(await heading('My books')).toHaveFocus()
     expect(screen.getByText(NAME)).toBeInTheDocument()
     expect(flow.server.sentTo(START)).toHaveLength(1)
   })
@@ -195,31 +229,30 @@ describe('adding a book to be asked about it', () => {
     await flow.press(ASK_ME)
     await heading(ASK)
     flow.server.refuseOnce(START, 'generation_timeout')
-    await allow(flow, OWN_BOOKS)
+    await allow(flow, MY_BOOKS)
     expect(await screen.findByRole('alert')).toHaveTextContent('took too long')
     expect(screen.getByRole('heading', { name: NAME })).toHaveFocus()
     expect(screen.getByText('Page 1 of 1')).toBeInTheDocument()
 
     // The next book needs no permission first, and ends in the same place.
-    await flow.press('Your books')
     await fillIn(flow, TEXT, 'Second book')
     flow.server.refuseOnce(START, 'no_question')
     await flow.press(ASK_ME)
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t write a good question')
     await heading('Second book')
-    await flow.press('Ask me about this page')
+    await flow.press(HIDE)
     await heading(OWN)
     expect(flow.server.sentTo(ADD)).toHaveLength(2)
     await flow.press('Back')
     await flow.press('Back')
-    expect(await heading('Your books')).toBeInTheDocument()
+    expect(await heading('My books')).toBeInTheDocument()
   })
 
   test('starts at the first page that can have a question', async () => {
     const flow = openFlow()
     await fillIn(flow, `${LONG}\n\n${TEXT}`)
     await flow.press(ASK_ME)
-    await allow(flow, OWN_BOOKS)
+    await allow(flow, MY_BOOKS)
     await heading(OWN)
     expect(screen.getByText('Page 2')).toBeInTheDocument()
     expect(flow.server.sentTo(START).at(-1)?.body).toMatchObject({ page: 2 })
@@ -238,12 +271,12 @@ describe('adding a book to be asked about it', () => {
     const flow = openFlow()
     await fillIn(flow, THREE_PAGES)
     await flow.press(ASK_ME)
-    await allow(flow, OWN_BOOKS, WRITTEN)
+    await allow(flow, MY_BOOKS, MY_ANSWERS)
     for (const page of [1, 2, 3]) {
       await screen.findByText(`Page ${page}`)
-      expect(answerBox()).toHaveValue('')
+      expect(await flow.box()).toHaveValue('')
       await flow.write(`Answer ${page}`)
-      await flow.press('Check answer')
+      await flow.press(CHECK)
       await heading(ONE_OF_TWO)
       if (page < 3) await flow.press('Next question')
     }
@@ -257,51 +290,51 @@ describe('a question about their own book', () => {
     const flow = await addOwnBook()
     await flow.press(HIDE)
     await heading(ASK)
-    for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked()
-    await allow(flow, OWN_BOOKS, WRITTEN)
+    for (const choice of screen.getAllByRole('switch')) expect(choice).not.toBeChecked()
+    await allow(flow, MY_BOOKS, MY_ANSWERS)
 
     expect(await heading(OWN)).toHaveFocus()
     expect(flow.container.innerHTML).not.toContain('Warm air')
     await flow.write('Hot air goes up')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ONE_OF_TWO)
     expect(screen.getByText('Warm air rises over the land.')).toBeInTheDocument()
     expect(flow.container.innerHTML).not.toContain('Moist air')
 
     await flow.press('Try again')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ALL)
   })
 
   test('is not written without permission, and the student can keep reading', async () => {
     const flow = await addOwnBook()
     await flow.press(HIDE)
-    await allow(flow, WRITTEN)
+    await allow(flow, MY_ANSWERS)
     expect(await heading(NAME)).toHaveFocus()
     expect(screen.getByText(TEXT)).toBeInTheDocument()
-    expect(flow.server.sentTo(START)).toHaveLength(1)
+    expect(flow.server.sentTo(START)).toEqual([])
   })
 
   test('is not marked without both permissions', async () => {
     const flow = await askAboutBook()
     await flow.write('Hot air')
-    await flow.press('Check answer')
-    await allow(flow, WRITTEN)
+    await flow.press(CHECK)
+    await allow(flow, MY_ANSWERS)
     await heading(ONE_OF_TWO)
 
-    await flow.press('Your data')
-    await flow.press('Change what you share')
-    await flow.user.click(await screen.findByRole('checkbox', { name: OWN_BOOKS }))
-    await flow.press('Save my choices')
-    await flow.press('Back')
-    await flow.press('Try again')
-    await flow.press('Check answer')
+    await flow.goTo('Settings')
+    const books = await screen.findByRole('switch', { name: MY_BOOKS })
+    await flow.user.click(books)
+    await vi.waitFor(() => expect(books).not.toBeChecked())
+    await flow.goTo('Home')
+    await flow.press('Continue the question')
+    await flow.press(CHECK)
     expect(await heading(ASK)).toBeInTheDocument()
     expect(flow.attempts()).toHaveLength(1)
   })
 
   test('each permission is sent with its own ID', async () => {
-    const flow = await askAboutBook(WRITTEN, VOICE)
+    const flow = await askAboutBook(MY_ANSWERS, MY_VOICE)
     const [chapters] = flow.server.sentTo('PUT /sessions/current/chapter-consent')
     const [answers] = flow.server.sentTo('PUT /sessions/current/consent')
     expect(chapters?.body).toEqual({ chapter_processing: true })
@@ -315,8 +348,7 @@ describe('a question about their own book', () => {
     ['rate_limited', 'reached its limit', false],
     ['in_progress', 'still being written', true],
   ])('%s keeps the page readable, never repeats by itself, and the next press has the right ID', async (code, words, same) => {
-    const flow = await addOwnBook()
-    await elsewhere('PUT', '/sessions/current/chapter-consent', { chapter_processing: true })
+    const flow = await addOwnBook(TEXT, await allowAll())
     flow.server.refuseOnce(START, code)
     await flow.press(HIDE)
     expect(await screen.findByRole('alert')).toHaveTextContent(words)
@@ -330,8 +362,7 @@ describe('a question about their own book', () => {
   })
 
   test('is written once when the connection drops', async () => {
-    const flow = await addOwnBook()
-    await elsewhere('PUT', '/sessions/current/chapter-consent', { chapter_processing: true })
+    const flow = await addOwnBook(TEXT, await allowAll())
     flow.server.loseAnswerOnce(START)
     await flow.press(HIDE)
     await screen.findByRole('alert')
@@ -344,50 +375,55 @@ describe('a question about their own book', () => {
 
 describe('Ask me something else', () => {
   test('gives a new question and clears the answer', async () => {
-    const flow = await askAboutBook(WRITTEN)
+    const flow = await askAboutBook(MY_ANSWERS)
     await flow.write('Hot air')
-    await flow.press('Ask me something else')
+    await askSomethingElse(flow)
     expect(await heading(OTHER)).toHaveFocus()
-    expect(answerBox()).toHaveValue('')
+    expect(await flow.box()).toHaveValue('')
     expect(flow.server.sentTo(REPLACE)).toMatchObject([{ body: {} }])
   })
 
   test('keeps the question and the answer when it fails', async () => {
-    const flow = await askAboutBook(WRITTEN)
+    const flow = await askAboutBook(MY_ANSWERS)
     await flow.write('Hot air')
     flow.server.refuseOnce(REPLACE, 'no_question')
-    await flow.press('Ask me something else')
+    await askSomethingElse(flow)
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t write a good question')
     expect(await heading(OWN)).toBeInTheDocument()
     expect(answerBox()).toHaveValue('Hot air')
 
-    await flow.press('Ask me something else')
+    await askSomethingElse(flow)
     await heading(OTHER)
     const [first, second] = ids(flow, REPLACE)
     expect(second).not.toBe(first)
   })
 
   test('still counts an opened page as help', async () => {
-    const flow = await askAboutBook(WRITTEN)
-    await flow.press('Show in book')
+    const flow = await askAboutBook(MY_ANSWERS)
+    await flow.lookAtPage()
     await screen.findByText(TEXT)
     await flow.press(HIDE)
-    await flow.press('Ask me something else')
+    await askSomethingElse(flow)
     await heading(OTHER)
-    expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
+    expect(await flow.helpNote()).toMatch(/You looked at it for this question/)
   })
 
   test('is not offered for the sample, or once an answer was checked', async () => {
-    const flow = await askAboutBook(WRITTEN)
+    const flow = await askAboutBook(MY_ANSWERS)
     await flow.write('Hot air')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ONE_OF_TWO)
     await flow.press('Try again')
+    await flow.press('Help')
+    expect(button('Look at the page')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ask me something else' })).not.toBeInTheDocument()
+    flow.unmount()
 
     const sample = openFlow(connectTestServer())
     await sample.startQuestion()
-    expect(screen.queryAllByRole('button', { name: 'Ask me something else' })).toHaveLength(0)
+    await sample.press('Help')
+    expect(button('Look at the page')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask me something else' })).not.toBeInTheDocument()
   })
 })
 
@@ -395,24 +431,22 @@ describe('several books', () => {
   test('each question keeps its own half-written answer, also after a reload', async () => {
     const flow = await askAboutBook()
     await flow.write('Hot air')
-    await flow.press('Your books')
-    await flow.user.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: 'Read' }))
-    await heading(TITLE)
+    await flow.openBook(TITLE)
+    await flow.press('Read')
     await flow.press('Next page')
     await flow.press(HIDE)
     await heading(QUESTION)
-    expect(answerBox()).toHaveValue('')
+    expect(await flow.box()).toHaveValue('')
     await flow.write('Cold')
 
     const back = flow.reload()
-    await heading('Welcome back')
-    const [recent, older] = await screen.findAllByRole('button', { name: 'Continue the question' })
-    expect(recent).toHaveAccessibleDescription(/The Science of Seeds ?, page 2/)
-    await back.user.click(older!)
+    await heading(NOW)
+    expect(button('Continue the question')).toHaveAccessibleDescription(/The Science of Seeds ?Page 2$/)
+    await back.press('Finish your question')
     await heading(OWN)
     expect(answerBox()).toHaveValue('Hot air')
-    await back.press('Your books')
-    await back.user.click((await screen.findAllByRole('button', { name: 'Continue the question' }))[1]!)
+    await back.goTo('Home')
+    await back.press('Finish your question')
     await heading(QUESTION)
     expect(answerBox()).toHaveValue('Cold')
   })
@@ -420,28 +454,30 @@ describe('several books', () => {
   test('deleting a book needs a second press, and takes its question and draft with it', async () => {
     const flow = await askAboutBook()
     await flow.write('Hot air')
-    await flow.press('Your books')
-    await flow.press('Delete')
+    await flow.openBook(NAME)
+    await flow.press('Delete this book')
     // The test tool puts a space after the name. Browsers don't.
     expect(await screen.findByRole('heading', { name: /^Delete Monsoon winds ?\?$/ })).toHaveFocus()
     await flow.press('Keep the book')
-    await flow.press('Delete')
+    await flow.press('Delete this book')
     expect(flow.server.sentTo('DELETE /books/b1')).toEqual([])
 
     await flow.press('Yes, delete the book')
-    expect(await heading(WELCOME)).toHaveFocus()
+    expect(await heading('My books')).toHaveFocus()
     expect(flow.container.innerHTML).not.toContain(NAME)
+    await flow.press('Home')
+    await heading(WELCOME)
     expect(screen.queryByRole('button', { name: 'Continue the question' })).not.toBeInTheDocument()
     expect(sessionStorage).toHaveLength(0)
   })
 
   test('a book already deleted in another tab leaves without an error', async () => {
     const flow = await addOwnBook()
-    await flow.press('Your books')
+    await flow.openBook(NAME)
     await elsewhere('DELETE', '/books/b1')
-    await flow.press('Delete')
+    await flow.press('Delete this book')
     await flow.press('Yes, delete the book')
-    await heading(WELCOME)
+    await heading('My books')
     expect(screen.queryByText(NAME)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -450,7 +486,7 @@ describe('several books', () => {
     const flow = await addOwnBook()
     await elsewhere('DELETE', '/books/b1')
     await flow.press('Save my place')
-    expect(await heading(WELCOME)).toBeInTheDocument()
+    expect(await screen.findByRole('navigation')).toBeInTheDocument()
     expect(flow.container.innerHTML).not.toContain('Warm air')
   })
 })

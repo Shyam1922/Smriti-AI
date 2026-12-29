@@ -1,10 +1,14 @@
 @import 'tailwindcss';
 
+/* Room for three choices above the buttons. With larger letters, that takes a taller screen. */
+@custom-variant tall (@media (min-height: 40em));
+
 /* Block print palette and typefaces, recorded in CL-004.
    Tailwind's default colours are removed so only these can be used. */
 @theme {
   --color-*: initial;
   --color-leaf: #edf4e8;
+  --color-mist: #dcead6;
   --color-bottle: #143f36;
   --color-soft: #4c6b60;
   --color-petal: #a8cdb4;
@@ -22,18 +26,61 @@
       opacity: 0;
     }
   }
+
+  /* The cloth falls over the page, then folds up to make room for the question. */
+  --animate-fall: fall 0.5s cubic-bezier(0.3, 0.8, 0.4, 1) both;
+  @keyframes fall {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  --animate-fold: fold 0.6s cubic-bezier(0.3, 0.8, 0.4, 1) both;
+  @keyframes fold {
+    from {
+      height: 240px;
+    }
+  }
+  --animate-rise: rise 0.25s ease-out;
+  @keyframes rise {
+    from {
+      transform: translateY(40%);
+    }
+  }
+  --animate-bloom: bloom 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  @keyframes bloom {
+    from {
+      transform: scale(0.4);
+    }
+  }
+  --animate-ring: ring 1.8s ease-out infinite;
+  @keyframes ring {
+    from {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.5);
+    }
+  }
 }
 
 @layer base {
   html {
     /* Keeps the page from jumping sideways when one screen scrolls and the next doesn't. */
     scrollbar-gutter: stable;
+    /* The next steps stay at the bottom, so nothing that gets the focus hides behind them. */
+    scroll-padding-bottom: 10rem;
   }
 
   body {
     background: var(--color-leaf);
     color: var(--color-bottle);
     font-family: var(--font-ui);
+    font-size: 1.0625rem;
   }
 
   :focus-visible {
@@ -43,13 +90,47 @@
 
   /* While the app waits, other presses do nothing. After a moment the buttons show it.
      A button that still works, such as Stop, says so with data-works. */
-  [data-busy] button:not([data-works]) {
+  [data-busy] button:not([data-works], [data-thinking]) {
     cursor: default;
     opacity: 0.6;
     transition: opacity 0s 0.4s;
   }
 
+  .petals ellipse {
+    animation: petal 1.6s infinite both;
+  }
+  .petals ellipse:nth-of-type(2) {
+    animation-delay: 0.2s;
+  }
+  .petals ellipse:nth-of-type(3) {
+    animation-delay: 0.4s;
+  }
+  .petals ellipse:nth-of-type(4) {
+    animation-delay: 0.6s;
+  }
+  @keyframes petal {
+    0%,
+    70%,
+    100% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 0.2;
+    }
+  }
+
   audio::-webkit-media-controls-enclosure {
-    background: var(--color-leaf);
+    background: var(--color-white);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

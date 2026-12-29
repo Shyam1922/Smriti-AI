@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, openFlow, openReader, PAGE_TWO, WELCOME } from '../test-flow'
+import { ATTEMPTS, button, CHECK, heading, HIDE, openFlow, openReader, PAGE_TWO, WELCOME } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -53,14 +53,14 @@ describe('when something goes wrong', () => {
     await press('Next page')
     await screen.findByText(PAGE_TWO)
     server.refuseOnce('POST /challenges', 'unavailable')
-    await press('Ask me about this page')
+    await press(HIDE)
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText(PAGE_TWO)).toBeInTheDocument()
   })
 
   test('an ended session leaves nothing on the screen or in the browser, and a new one starts empty', async () => {
-    const { startQuestion, write, checkAndAllow, press, attempts, server } = openFlow()
+    const { startQuestion, write, box, checkAndAllow, press, attempts, server } = openFlow()
     await startQuestion()
     server.refuseOnce(ATTEMPTS, 'session_expired')
     await write('Cold')
@@ -77,8 +77,8 @@ describe('when something goes wrong', () => {
     expect(attempts()).toHaveLength(1)
 
     await startQuestion()
-    expect(answerBox()).toHaveValue('')
-    await press('Check answer')
+    expect(await box()).toHaveValue('')
+    await press(CHECK)
     expect(screen.getByText(/Write what you remember first/)).toBeInTheDocument()
   })
 })

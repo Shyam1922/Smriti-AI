@@ -54,7 +54,7 @@ export const recordingWording: Wording = {
 }
 
 const ONLY_PART =
-  'Smriti wrote down only part of what you said. The words are in the box, with … where some are missing. Fix them, then press Check answer.'
+  'Smriti wrote down only part of what you said. The words are in the box, with … where some are missing. Fix them, then press Check my answer.'
 /** For a long recording whose last parts can't be sent today. */
 export const partWording: Wording = {
   rate_limited: `Smriti has reached its limit for now. ${ONLY_PART}`,
@@ -64,7 +64,7 @@ export const partWording: Wording = {
 export const listeningWording: Wording = {
   unavailable: `${NO_VOICE} You can still read your feedback here.`,
   in_progress: 'The sound isn’t ready yet.',
-  request_conflict: 'We couldn’t get the sound. Press Listen to the feedback again.',
+  request_conflict: 'We couldn’t get the sound. Press Listen again.',
 }
 
 export const questionWording: Wording = {

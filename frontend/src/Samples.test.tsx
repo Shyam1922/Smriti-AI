@@ -19,16 +19,20 @@ test('each sample shows its own screen, and hidden ones show no book text', asyn
 
   const question = 'Why do seed banks control storage conditions and also test seeds?'
   expect(seen).toEqual([
-    'First visit: Remember what you read (no text)',
-    'Question left open: Welcome back (no text)',
-    'Two reviews due: Welcome back (no text)',
-    'Ideas missed: Welcome back (no text)',
-    'Saved page is hidden: Welcome back (no text)',
-    'Five books: Welcome back (no text)',
-    'Empty: Add a book (no text)',
-    'Pasted text: Paste the text (no text)',
-    'PDF chosen: Add a book (no text)',
-    'Too many pages: Add a book (no text)',
+    'First visit: Read it. Then say it in your own words. (no text)',
+    'Question left open: Do this now (no text)',
+    'Two reviews due: Do this now (no text)',
+    'Ideas missed: Do this now (no text)',
+    'Saved page is hidden: Do this now (no text)',
+    'Five books: Keep reading (no text)',
+    'Few books: My books (no text)',
+    'No more books: My books (no text)',
+    'Own book: Monsoon winds (no text)',
+    'Hidden page: The Science of Seeds (no text)',
+    'Empty: Where is your book? (no text)',
+    'Pasted text: Paste your text (no text)',
+    'PDF chosen: Which pages do you want to learn? (no text)',
+    'Too many pages: Which pages do you want to learn? (no text)',
     'Scanned PDF: These pages are pictures (no text)',
     'Some scans read: These pages are pictures (no text)',
     'Text of a scan: Check the text (no text)',
@@ -60,8 +64,8 @@ test('pressing a button is confirmed until another sample is chosen', async () =
   render(<Samples />)
 
   await user.click(screen.getByRole('radio', { name: 'One remembered' }))
-  await user.click(screen.getByRole('button', { name: 'Show in book' }))
-  expect(screen.getByText(/“Show in book” works/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(screen.getByText(/“Try again” works/)).toBeInTheDocument()
 
   await user.click(screen.getByRole('radio', { name: 'All remembered' }))
   expect(screen.queryByText(/works/)).not.toBeInTheDocument()
@@ -76,7 +80,7 @@ test('the keyboard alone can answer, and each sample starts with its own draft',
   await user.keyboard('Cold storage')
   await user.tab()
   await user.keyboard('{Enter}')
-  expect(screen.getByText(/“Check answer” works/)).toBeInTheDocument()
+  expect(screen.getByText(/“Check my answer” works/)).toBeInTheDocument()
 
   await user.click(screen.getByRole('radio', { name: 'After a reload' }))
   expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('')
@@ -89,8 +93,8 @@ test('the sample book turns pages, and each sample opens at its own place', asyn
   await user.click(screen.getByRole('radio', { name: 'New reader' }))
   await user.click(screen.getByRole('button', { name: 'Next page' }))
   expect(screen.getByText(/^A seed bank keeps seeds cool/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Ask me about this page' }))
-  expect(screen.getByText(/“Ask me about this page” works/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Hide the page and ask me' }))
+  expect(screen.getByText(/“Hide the page and ask me” works/)).toBeInTheDocument()
 
   await user.click(screen.getByRole('radio', { name: 'Hindi book' }))
   expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()

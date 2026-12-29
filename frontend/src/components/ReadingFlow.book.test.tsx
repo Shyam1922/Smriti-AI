@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ALL, answerBox, button, heading, HINT, MARKER, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION } from '../test-flow'
+import { ALL, answerBox, CHECK, heading, HIDE, HINT, MARKER, ONE_OF_TWO, openFlow, PAGE_TWO, QUESTION } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -9,38 +9,38 @@ describe('opening the book for a question', () => {
     ['before answering', false],
     ['after feedback', true],
   ])('%s is saved and remembered, and the draft is kept', async (_name, checkFirst) => {
-    const { startQuestion, write, checkAndAllow, press, server, attempts } = openFlow()
+    const { startQuestion, write, checkAndAllow, lookAtPage, helpNote, press, server, attempts } = openFlow()
     await startQuestion()
-    expect(button('Show in book')).toHaveAccessibleDescription(/If you open the book first/)
+    expect(await helpNote()).toMatch(/^Then Smriti asks you again in 10 minutes/)
     await write('Cold')
     if (checkFirst) await checkAndAllow()
-    await press('Show in book')
+    await lookAtPage()
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
 
-    await press('Ask me about this page')
+    await press(HIDE)
     await heading(QUESTION)
     expect(answerBox()).toHaveValue('Cold')
-    expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
+    expect(await helpNote()).toMatch(/You looked at it for this question/)
     expect(screen.queryByText(HINT) !== null).toBe(checkFirst)
 
     // Already saved, so it isn't sent again.
-    await press('Show in book')
+    await lookAtPage()
     await screen.findByText(PAGE_TWO)
     expect(server.sentTo(MARKER)).toHaveLength(1)
 
-    await press('Ask me about this page')
+    await press(HIDE)
     await heading(QUESTION)
-    if (checkFirst) await press('Check answer')
+    if (checkFirst) await press(CHECK)
     else await checkAndAllow()
     await heading(checkFirst ? ALL : ONE_OF_TWO)
     expect(attempts().at(-1)).toMatchObject({ source_viewed: true })
   })
 
   test('the page stays hidden until opening it is saved', async () => {
-    const { container, startQuestion, press, server } = openFlow()
+    const { container, startQuestion, lookAtPage, server } = openFlow()
     await startQuestion()
     const release = server.holdOnce(MARKER)
-    await press('Show in book')
+    await lookAtPage()
     expect(await screen.findByText('Opening the book…')).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
 
@@ -49,26 +49,26 @@ describe('opening the book for a question', () => {
   })
 
   test('if that cannot be saved, the page stays hidden and the student can try again', async () => {
-    const { container, startQuestion, press, server } = openFlow()
+    const { container, startQuestion, lookAtPage, helpNote, server } = openFlow()
     await startQuestion()
     server.refuseOnce(MARKER, 'unavailable')
-    await press('Show in book')
+    await lookAtPage()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This isn’t available right now')
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
-    expect(button('Show in book')).toHaveAccessibleDescription(/If you open the book first/)
+    expect(await helpNote()).toMatch(/^Then Smriti asks you again in 10 minutes/)
 
-    await press('Show in book')
+    await lookAtPage()
     await screen.findByText(PAGE_TWO)
     const [first, second] = server.sentTo(MARKER)
     expect(second?.id).toBe(first?.id)
   })
 
   test('a question finished in another tab does not keep the page hidden', async () => {
-    const { startQuestion, press, server } = openFlow()
+    const { startQuestion, lookAtPage, server } = openFlow()
     await startQuestion()
     server.refuseOnce(MARKER, 'challenge_closed')
-    await press('Show in book')
+    await lookAtPage()
 
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

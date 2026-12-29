@@ -25,6 +25,12 @@ export const isFirstVisit = ({ library: { books }, reviews, nextReview }: Shelf)
   nextReview === null &&
   books.every(({ kind, bookmark, open_challenges }) => kind === 'sample' && !bookmark && open_challenges.length === 0)
 
+/** The same limit as on the server. */
+export const MOST_BOOKS = 5
+
+/** Whether the student can't add another book of their own. */
+export const isFull = ({ library: { books } }: Shelf) => books.filter(({ kind }) => kind === 'private').length >= MOST_BOOKS
+
 export type Task = { book: Book; page: number } & (
   | { kind: 'review'; question: null }
   | { kind: 'question'; question: OpenChallenge }

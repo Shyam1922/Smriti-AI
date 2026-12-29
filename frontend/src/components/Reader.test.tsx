@@ -9,6 +9,7 @@ type Options = { start?: number; total?: number; recall?: boolean; saved?: numbe
 function show({ start = 1, total = 3, recall = false, saved = null, pageArrives = true, hidden }: Options = {}) {
   const onTurnPage = vi.fn<(page: number) => void>()
   const onAnswer = vi.fn<() => void>()
+  const onBooks = vi.fn<() => void>()
   const onContinue = vi.fn<(page: number) => void>()
   function Parent() {
     const [number, setNumber] = useState(start)
@@ -31,13 +32,14 @@ function show({ start = 1, total = 3, recall = false, saved = null, pageArrives 
         }}
         onSavePlace={() => setSavedPage(number)}
         onAnswer={onAnswer}
+        onBooks={onBooks}
         hiddenPages={hidden === undefined ? [] : [hidden].flat()}
         onContinue={onContinue}
       />
     )
   }
   render(<Parent />)
-  return { user: userEvent.setup(), onTurnPage, onAnswer, onContinue }
+  return { user: userEvent.setup(), onTurnPage, onAnswer, onBooks, onContinue }
 }
 
 const press = (name: string) => screen.getByRole('button', { name })
@@ -85,13 +87,13 @@ test('the reader stays put until the new page arrives', async () => {
 test('answering is offered only when the page has a question', async () => {
   const { user, onAnswer } = show({ recall: true })
 
-  await user.click(press('Ask me about this page'))
+  await user.click(press('Hide the page and ask me'))
   expect(onAnswer).toHaveBeenCalledOnce()
 })
 
 test('a page without a question has no button to answer', () => {
   show({ recall: false })
-  expect(screen.queryByRole('button', { name: 'Ask me about this page' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Hide the page and ask me' })).not.toBeInTheDocument()
 })
 
 test('saving a place is confirmed, and the saved page stays correct after turning', async () => {
@@ -110,13 +112,13 @@ test('saving a place is confirmed, and the saved page stays correct after turnin
 })
 
 test.each<[string, number, string[]]>([
-  ['after this one', 3, ['Previous page', 'Show page 3']],
+  ['after this one', 3, ['Show page 3', 'Previous page']],
   ['before this one', 1, ['Show page 1', 'Next page']],
 ])('a hidden page %s is named, explained and still reachable', async (_name, hidden, names) => {
   const { user, onTurnPage, onContinue } = show({ start: 2, hidden })
   const offered = screen.getAllByRole('button').map((button) => button.textContent)
   expect(offered.filter((name) => / page/.test(name))).toEqual(names)
-  expect(press(`Show page ${hidden}`)).toHaveAccessibleDescription(/is hidden while its question is open/)
+  expect(press(`Show page ${hidden}`)).toHaveAccessibleDescription(/is hidden until you finish its question/)
 
   await user.click(press('Continue the question'))
   expect(onContinue.mock.calls).toEqual([[hidden]])
@@ -140,7 +142,7 @@ test('two hidden pages, one on each side, can be told apart', async () => {
 })
 
 const goTo = async (user: ReturnType<typeof userEvent.setup>, page: string) => {
-  const box = screen.getByRole('textbox', { name: 'Go to page' })
+  const box = screen.getByRole('textbox', { name: 'Page' })
   await user.clear(box)
   await user.type(box, `${page}{Enter}`)
   return box
@@ -156,12 +158,12 @@ test('any page of a longer book can be opened by its number', async () => {
 
 test('a short book has no box for a page number', () => {
   show({ total: 3 })
-  expect(screen.queryByRole('textbox', { name: 'Go to page' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument()
 })
 
 test.each(['', '0', '41', '-1', '2.5', 'two', '9999999'])('"%s" is not a page of the book', async (typed) => {
   const { user, onTurnPage } = show({ total: 40 })
-  const box = typed ? await goTo(user, typed) : (await user.click(press('Go')), screen.getByRole('textbox', { name: 'Go to page' }))
+  const box = typed ? await goTo(user, typed) : (await user.click(press('Go')), screen.getByRole('textbox', { name: 'Page' }))
   expect(box).toHaveFocus()
   expect(box).toBeInvalid()
   expect(box).toHaveAccessibleDescription('Choose a page from 1 to 40.')
@@ -172,9 +174,15 @@ test('a page with an open question asks first, because opening it counts as help
   const { user, onTurnPage, onContinue } = show({ total: 40, hidden: 27 })
   await goTo(user, '27')
   expect(onTurnPage).not.toHaveBeenCalled()
-  expect(press('Open page 27')).toHaveAccessibleDescription(/hidden while its question is open/)
+  expect(press('Open page 27')).toHaveAccessibleDescription(/hidden until you finish its question/)
   await user.click(press('Continue its question'))
   expect(onContinue.mock.calls).toEqual([[27]])
   await user.click(press('Open page 27'))
   expect(onTurnPage.mock.calls).toEqual([[27]])
+})
+
+test('after the last page there is a way on, also when no page can have a question', async () => {
+  const { user, onBooks } = show({ start: 3 })
+  await user.click(press('Go to my books'))
+  expect(onBooks).toHaveBeenCalledOnce()
 })

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { PdfError, readPdf } from '../lib/pdf'
 import { WarningIcon } from './Status'
+import { heading, Icon, mainButton, otherButton, Top, type IconName } from './ui'
 
 type AddBookProps = {
   /** Gets the words of each page, once the whole PDF has been read. */
@@ -12,9 +13,6 @@ type AddBookProps = {
   onPaste: () => void
   status?: ReactNode
 }
-
-const button = 'min-h-12 cursor-pointer rounded-full px-6 wrap-anywhere'
-const otherButton = `${button} border-bottle border-2`
 
 /** The student chooses a PDF, which is read here in the browser, or pastes text on the next screen. */
 export function AddBook({ onRead, onScan, chosen, onPaste, status }: AddBookProps) {
@@ -31,11 +29,14 @@ export function AddBook({ onRead, onScan, chosen, onPaste, status }: AddBookProp
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
-        Add a book
+      <Top>
+        <p className="text-lg">Add a book</p>
+      </Top>
+      <h2 tabIndex={-1} className={heading}>
+        Where is your book?
       </h2>
       {chosen && !reader.progress && (
-        <button type="button" onClick={chosen.onContinue} className={`${button} bg-bottle text-white`}>
+        <button type="button" onClick={chosen.onContinue} className={mainButton}>
           Go on with {chosen.name}
         </button>
       )}
@@ -44,15 +45,13 @@ export function AddBook({ onRead, onScan, chosen, onPaste, status }: AddBookProp
           Stop
         </button>
       ) : (
-        <button
+        <Pick
           ref={chooseButton}
-          type="button"
-          onClick={reader.choose}
-          aria-describedby="file-help"
-          className={otherButton}
-        >
-          {chosen ? 'Choose another PDF' : 'Choose a PDF'}
-        </button>
+          icon="file"
+          label={chosen ? 'Another PDF file' : 'A PDF file'}
+          note={onScan ? 'On this phone or computer. Scanned pages work too.' : 'On this phone or computer.'}
+          onPress={reader.choose}
+        />
       )}
       <input
         ref={reader.input}
@@ -72,21 +71,49 @@ export function AddBook({ onRead, onScan, chosen, onPaste, status }: AddBookProp
       {/* Said once. The page numbers would talk over the student. */}
       <output className="sr-only">{reader.progress && 'Reading the PDF…'}</output>
       {reader.problem && (
-        <p role="alert" className="flex gap-2 font-medium">
+        <p role="alert" className="flex gap-2 rounded-xl bg-white p-3 font-medium">
           <WarningIcon />
           {reader.problem}
         </p>
       )}
-      <p id="file-help" className="text-soft">
+      <Pick icon="paste" label="Text I copied" note="Paste it from a website, a message or your notes." onPress={onPaste} />
+      <p className="text-soft">
+        Only you can see your books.{' '}
         {onScan
-          ? 'Smriti reads the words here in your browser. If the pages are pictures, it asks you before it sends any of them.'
-          : 'Smriti reads the words here in your browser. The file itself isn’t sent anywhere.'}
+          ? 'Smriti reads your PDF here in your browser. If its pages are pictures, it asks you before it sends any of them.'
+          : 'Smriti reads your PDF here in your browser. The file itself isn’t sent anywhere.'}
       </p>
-      <button type="button" onClick={onPaste} className="min-h-12 cursor-pointer self-start underline">
-        Paste the text instead
-      </button>
       {status}
     </div>
+  )
+}
+
+type PickProps = { ref?: Ref<HTMLButtonElement>; icon: IconName; label: string; note: string; onPress: () => void }
+
+/** One of the ways to add a book. */
+function Pick({ ref, icon, label, note, onPress }: PickProps) {
+  const id = useId()
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onPress}
+      aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-note`}
+      className="hover:bg-mist flex cursor-pointer items-center gap-4 rounded-3xl bg-white p-5 text-left"
+    >
+      <span className="bg-petal grid size-15 shrink-0 place-items-center rounded-2xl">
+        <Icon name={icon} />
+      </span>
+      <span>
+        <span id={`${id}-label`} className="block text-lg font-semibold">
+          {label}
+        </span>
+        <span id={`${id}-note`} className="text-soft block leading-snug">
+          {note}
+        </span>
+      </span>
+    </button>
   )
 }
 

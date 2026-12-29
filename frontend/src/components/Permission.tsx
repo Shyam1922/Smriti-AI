@@ -1,11 +1,8 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Consent } from '../api/types'
 import type { Practice } from '../lib/practice'
-
-export type Choices = Consent & {
-  /** Null when the student wasn't asked, because they have no book of their own. */
-  chapters: boolean | null
-}
+import { ChoiceList, listChoices, WhatIsSent, type Choice, type Choices } from './Choices'
+import { Bar, heading, mainButton, More, quietButton, Top } from './ui'
 
 type PermissionProps = {
   /** The choices made earlier, or null when the student has not been asked yet. */
@@ -20,7 +17,9 @@ type PermissionProps = {
   status?: ReactNode
 }
 
-/** Asks what may be sent to Sarvam. Nothing is ticked until the student ticks it. */
+const AMOUNTS = ['', 'this', 'both', 'all three']
+
+/** Asks what may be sent to Sarvam. Nothing is on until the student chooses it: one by one, or everything at once. */
 export function Permission({
   saved,
   savedChapters = null,
@@ -29,95 +28,72 @@ export function Permission({
   onSave,
   status,
 }: PermissionProps) {
-  const [chapters, setChapters] = useState(savedChapters ?? false)
-  const [text, setText] = useState(saved?.text_assessment ?? false)
-  const [speech, setSpeech] = useState(saved?.speech ?? false)
-
-  let title = 'Can Smriti check your answers?'
-  let intro = 'Smriti uses Sarvam AI for this, so what you allow here is sent to them.'
-  if (asksAboutChapters) {
-    title = 'Can Smriti use Sarvam AI for you?'
-    intro = 'Sarvam AI writes the questions and checks the answers, so what you allow here is sent to them.'
+  const before: Choices = {
+    text_assessment: saved?.text_assessment ?? false,
+    speech: saved?.speech ?? false,
+    chapters: asksAboutChapters ? (savedChapters ?? false) : null,
   }
-  if (practice) {
-    if (asksAboutChapters) title = practice.permission.chaptersTitle
-    intro = practice.permission.intro
+  const [choices, setChoices] = useState(before)
+  const [isChanged, setIsChanged] = useState(false)
+  const asked = listChoices(choices, practice).map(({ choice }) => choice)
+  const everything: Choices = { ...before, ...Object.fromEntries(asked.map((choice) => [choice, true])) }
+  /** A student who chose something, or allowed everything before, saves exactly what the switches show. */
+  const savesSwitches = isChanged || asked.every((choice) => choices[choice])
+
+  const change = (choice: Choice, allowed: boolean) => {
+    setChoices({ ...choices, [choice]: allowed })
+    setIsChanged(true)
   }
 
   return (
     <form
-      className="flex flex-col gap-6"
+      className="flex flex-1 flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave({ text_assessment: text, speech, chapters: asksAboutChapters ? chapters : null })
+        onSave(savesSwitches ? choices : everything)
       }}
     >
-      <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
-        {title}
+      <Top>
+        <p className="text-lg">One question first</p>
+      </Top>
+      <h2 tabIndex={-1} className={heading}>
+        {practice
+          ? asksAboutChapters
+            ? practice.permission.chaptersTitle
+            : 'Can Smriti check your answers?'
+          : asksAboutChapters
+            ? 'Can Sarvam AI help with your books?'
+            : 'Can Sarvam AI help check your answers?'}
       </h2>
-      <p>{intro} You can keep reading either way, and you can change this later.</p>
-
-      <div className="flex flex-col gap-4">
-        {asksAboutChapters && (
-          <Choice
-            label="Ask me about my own books"
-            help={
-              practice?.permission.chapters ??
-              'Sends the page you want a question about. Parts of it are sent again to check your answer. If you ask for another question, the last one is sent too.'
-            }
-            checked={chapters}
-            onChange={setChapters}
-          />
-        )}
-        <Choice
-          label="Check my written answers"
-          help={practice?.permission.answers ?? 'Sends your answer and the part of the book it is about. A hint may be sent too, to translate it into your language, and sentences you missed, to write a short summary.'}
-          checked={text}
-          onChange={setText}
-        />
-        {!practice && (
-          <Choice
-            label="Let me use my voice"
-            help="Sends your recordings, with whatever you say in them, and feedback to be read aloud. This only turns your speech into text. To have it checked, also tick “Check my written answers”."
-            checked={speech}
-            onChange={setSpeech}
-          />
-        )}
-      </div>
-
-      {/* Replace this before anything is really sent. Sarvam's retention is not confirmed. */}
+      <p>
+        {practice?.permission.intro ??
+          (asksAboutChapters
+            ? 'Sarvam AI writes the questions, listens to you and checks what you remember. For that, these are sent to it:'
+            : 'Sarvam AI listens to you and checks what you remember. For that, these are sent to it:')}
+      </p>
+      <ChoiceList choices={choices} onChange={change} practice={practice} />
+      {choices.speech && !choices.text_assessment && !practice && (
+        <p className="font-medium">To have what you say checked, also switch on “My answers”.</p>
+      )}
       <p className="text-soft">
         {practice?.deletion ??
-          'Smriti itself deletes everything 14 days after you last use it. This wording is a draft. We are still confirming how long Sarvam AI keeps this data.'}
+          'You can change this in Settings. If you are under 18, ask a parent or teacher first. Smriti deletes everything 14 days after you last use it.'}
       </p>
+      <More icon="help" label="What exactly is sent?">
+        <WhatIsSent choices={choices} practice={practice} />
+      </More>
 
-      <button type="submit" className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white">
-        Save my choices
-      </button>
-      {status}
+      <Bar comesLast>
+        {status}
+        <button type="submit" className={mainButton}>
+          {savesSwitches ? 'Save my choices' : `Yes, allow ${AMOUNTS[asked.length]}`}
+        </button>
+        {!isChanged && (
+          <button type="button" onClick={() => onSave(before)} className={`${quietButton} self-center px-4`}>
+            Not now
+          </button>
+        )}
+      </Bar>
     </form>
-  )
-}
-
-type ChoiceProps = { label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }
-
-function Choice({ label, help, checked, onChange }: ChoiceProps) {
-  const id = useId()
-  return (
-    <div>
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-          aria-describedby={id}
-          className="accent-bottle size-6 shrink-0"
-        />
-        {label}
-      </label>
-      <p id={id} className="text-soft pl-9">
-        {help}
-      </p>
-    </div>
   )
 }

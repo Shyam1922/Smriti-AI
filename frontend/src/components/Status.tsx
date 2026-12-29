@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ApiError } from '../api/errors'
 import { waitLabel } from '../lib/reviewTime'
+import { mainButton } from './ui'
 
 export function WarningIcon() {
   return (
@@ -44,7 +45,7 @@ export function Status({ waiting, problem, action }: StatusProps) {
         </span>
       </output>
       {problem && (
-        <p ref={alert} role="alert" className="flex scroll-my-6 gap-2 font-medium">
+        <p ref={alert} role="alert" className="flex scroll-my-6 gap-2 rounded-xl bg-white p-3 text-left font-medium">
           <WarningIcon />
           <span>
             {problem.message}
@@ -56,7 +57,7 @@ export function Status({ waiting, problem, action }: StatusProps) {
         <button
           type="button"
           onClick={action.onPress}
-          className="bg-bottle min-h-12 cursor-pointer rounded-full px-6 text-white"
+          className={mainButton}
         >
           {action.label}
         </button>

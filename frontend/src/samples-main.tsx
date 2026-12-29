@@ -1,5 +1,6 @@
 import '@fontsource/hind/400.css'
 import '@fontsource/hind/500.css'
+import '@fontsource/hind/600.css'
 import '@fontsource/tiro-devanagari-hindi/400.css'
 import './styles.css'
 import { StrictMode } from 'react'

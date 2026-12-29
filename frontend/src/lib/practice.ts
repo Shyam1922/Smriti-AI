@@ -10,7 +10,7 @@ export const PRACTICE = {
     chaptersTitle: 'Can Smriti ask about your books?',
     intro: 'This is practice, so nothing is sent to Sarvam. Smriti compares words on this computer.',
     chapters:
-      'Asks general questions about the page you are reading. To have your answers checked, also tick the choice below.',
+      'Asks general questions about the page you are reading. To have your answers checked, also switch on “My answers”.',
     answers: 'Compares your answer with words from the book.',
   },
 }

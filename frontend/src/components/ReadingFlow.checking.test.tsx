@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { answerBox, ATTEMPTS, button, heading, MARKER, ONE_OF_TWO, openFlow } from '../test-flow'
+import { answerBox, ATTEMPTS, button, CHECK, heading, MARKER, ONE_OF_TWO, openFlow } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -14,12 +14,12 @@ describe('while an answer is checked', () => {
 
     expect(await screen.findByText('Checking your answer…')).toBeInTheDocument()
     await write(' and dry')
-    await press('Check answer')
-    await press('Show in book')
-    await press('Change what you share')
+    await press(CHECK)
+    await press('Speak instead')
+    await press('Back')
     expect(answerBox()).toHaveValue('Cold')
     expect(answerBox()).toHaveAttribute('readonly')
-    expect(button('Check answer')).toHaveAttribute('aria-disabled', 'true')
+    expect(button(CHECK)).toHaveAttribute('aria-disabled', 'true')
 
     release()
     await heading(ONE_OF_TWO)
@@ -38,7 +38,7 @@ describe('while an answer is checked', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t connect')
     expect(answerBox()).toHaveValue('Cold')
 
-    await press('Check answer')
+    await press(CHECK)
     // A second grade would show every idea.
     await heading(ONE_OF_TWO)
     const [first, second] = attempts()
@@ -55,11 +55,11 @@ describe('while an answer is checked', () => {
 
     server.refuseOnce(ATTEMPTS, 'assessment_timeout')
     await write('!')
-    await press('Check answer')
+    await press(CHECK)
     await screen.findByRole('alert')
 
     await user.type(answerBox(), '{Backspace}')
-    await press('Check answer')
+    await press(CHECK)
     await heading(ONE_OF_TWO)
 
     const [first, changed, again] = attempts()
@@ -75,7 +75,7 @@ describe('while an answer is checked', () => {
     await checkAndAllow()
     expect(await screen.findByRole('alert')).toHaveTextContent('Your answer changed after it was sent. Check it again.')
 
-    await press('Check answer')
+    await press(CHECK)
     await heading(ONE_OF_TWO)
     const [first, second] = attempts()
     expect(second?.client_request_id).not.toBe(first?.client_request_id)

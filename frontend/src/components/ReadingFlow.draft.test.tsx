@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ALL, answerBox, ATTEMPTS, heading, ONE_OF_TWO, openFlow, QUESTION } from '../test-flow'
+import { ALL, answerBox, ATTEMPTS, CHECK, heading, ONE_OF_TWO, openFlow, QUESTION } from '../test-flow'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -38,17 +38,17 @@ describe('a half-written answer', () => {
     await write('Cold')
     await checkAndAllow()
     await press('Try again')
-    await press('Check answer')
+    await press(CHECK)
     await heading(ALL)
     expect(sessionStorage).toHaveLength(0)
   })
 
   test('is gone as soon as the student deletes their data', async () => {
-    const { startQuestion, write, press } = openFlow()
+    const { startQuestion, write, goTo, press } = openFlow()
     await startQuestion()
     await write('Cold')
     expect(sessionStorage).toHaveLength(1)
-    await press('Your data')
+    await goTo('Settings')
     await press('Delete my data')
     await press('Yes, delete my data')
     await heading('Your data is deleted')
@@ -62,10 +62,10 @@ describe('a half-written answer', () => {
     const kept = sessionStorage.getItem(sessionStorage.key(0)!)!
     sessionStorage.setItem(sessionStorage.key(0)!, kept.replace('q1', 'another'))
 
-    const { press } = reload()
+    const { press, box } = reload()
     await press('Continue the question')
     await heading(QUESTION)
-    expect(answerBox()).toHaveValue('')
+    expect(await box()).toHaveValue('')
     expect(server.sentTo(ATTEMPTS)).toEqual([])
   })
 

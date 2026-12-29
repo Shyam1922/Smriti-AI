@@ -1,11 +1,8 @@
 import { useId, type ReactNode } from 'react'
 import type { Book, Missed as MissedIdeas } from '../api/types'
 import { feedbackWords } from '../lib/feedbackWords'
-import { StatusIcon } from './StatusIcon'
-
-const button = 'min-h-12 cursor-pointer rounded-full px-6'
-const mainButton = `${button} bg-bottle text-white`
-const otherButton = `${button} border-bottle border-2`
+import { Flower } from './Flower'
+import { between, heading, mainButton, otherButton, Row, Top, TopTitle } from './ui'
 
 type MissedProps = {
   book: Book
@@ -24,15 +21,15 @@ export function Missed({ book, missed: { items, summary, summary_language }, lan
   const words = feedbackWords(language)
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-5 pb-6">
+      <Top>
+        <TopTitle title={book.title} language={book.language} />
+      </Top>
       <div>
-        <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
+        <h2 tabIndex={-1} className={heading}>
           What you missed
         </h2>
-        <p lang={book.language} className="font-book mt-1 text-xl wrap-anywhere">
-          {book.title}
-        </p>
-        <p className="mt-3">
+        <p className="mt-2">
           {items.length > 0
             ? 'Read these ideas, then answer again from memory.'
             : 'Nothing right now. Your last answers didn’t miss any ideas.'}
@@ -43,8 +40,8 @@ export function Missed({ book, missed: { items, summary, summary_language }, lan
         (summary === null ? (
           <p className="text-soft">Smriti can’t write a summary right now. Every idea you missed is still here.</p>
         ) : (
-          <section aria-labelledby={`${id}-summary`} className="border-bottle border-l-4 pl-4">
-            <h3 id={`${id}-summary`} className="font-medium">
+          <section aria-labelledby={`${id}-summary`} className="bg-mist rounded-2xl p-4">
+            <h3 id={`${id}-summary`} className="font-semibold">
               In short
             </h3>
             <p lang={summary_language ?? language} className="mt-1 wrap-anywhere whitespace-pre-line">
@@ -52,22 +49,22 @@ export function Missed({ book, missed: { items, summary, summary_language }, lan
             </p>
           </section>
         ))}
-      {status}
+      <div className={between}>{status}</div>
 
       <ul className="flex flex-col gap-4">
         {items.map(({ page, question, question_language, ideas }, index) => (
-          <li key={`${page} ${question}`} className="border-edge flex flex-col gap-4 rounded-lg border p-4">
+          <li key={`${page} ${question}`} className="flex flex-col gap-4 rounded-3xl bg-white p-4">
             <div>
               <p className="text-soft">Page {page}</p>
-              <p id={`${id}-${index}`} lang={question_language}>
+              <p id={`${id}-${index}`} lang={question_language} className="text-lg leading-snug font-medium">
                 {question}
               </p>
             </div>
             <ul className="flex flex-col gap-4">
               {ideas.map((idea) => (
-                <li key={idea.idea_id} className="flex gap-3">
-                  <StatusIcon status={idea.status} />
-                  <div>
+                <li key={idea.idea_id} className="flex gap-3.5">
+                  <Flower status={idea.status} />
+                  <div className="min-w-0">
                     <p lang={words.language} className="font-medium">
                       {words.status[idea.status]}
                     </p>
@@ -97,7 +94,7 @@ export function Missed({ book, missed: { items, summary, summary_language }, lan
   )
 }
 
-type MissedButtonProps = {
+export type MissedButtonProps = {
   /** How many ideas are missed in this book. */
   count: number
   /** True while seeing the answers would still change when a question comes back. */
@@ -107,22 +104,12 @@ type MissedButtonProps = {
 
 /** Leads to the page above, and says first what opening it changes. */
 export function MissedButton({ count, countsAsHelp, onPress }: MissedButtonProps) {
-  const id = useId()
   return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onPress}
-        aria-describedby={countsAsHelp ? id : undefined}
-        className={otherButton}
-      >
-        What you missed in this book ({count})
-      </button>
-      {countsAsHelp && (
-        <p id={id} className="text-soft">
-          This shows the answers, so a correct answer may be reviewed in 10 minutes instead of 24 hours.
-        </p>
-      )}
-    </div>
+    <Row
+      icon="again"
+      label={`Practise what I missed (${count})`}
+      note={countsAsHelp && 'This shows the answers, so Smriti asks you again in 10 minutes, not tomorrow.'}
+      onPress={onPress}
+    />
   )
 }

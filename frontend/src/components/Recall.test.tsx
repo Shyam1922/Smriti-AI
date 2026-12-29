@@ -9,36 +9,53 @@ type Options = {
   sourceViewed?: boolean
   questionLanguage?: string
   hint?: { text: string; language: string } | null
+  /** Starts with the microphone instead of the box. */
+  speaks?: boolean
+  replaceable?: boolean
 }
 
-function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint = null }: Options = {}) {
+const nothing = () => undefined
+const voice = { allowed: true, onAsk: nothing, onStart: nothing, onRecorded: nothing, onSendAgain: null, waiting: false }
+
+function show({ answer = '', sourceViewed = false, questionLanguage = 'en', hint = null, speaks = false, replaceable = false }: Options = {}) {
   const onCheck = vi.fn<(answer: string) => void>()
   const onShowInBook = vi.fn<() => void>()
+  const onReplace = vi.fn<() => void>()
   function Parent() {
     const [draft, setDraft] = useState(answer)
+    const [isWriting, setIsWriting] = useState(!speaks)
     return (
       <Recall
+        title="The Science of Seeds"
+        titleLanguage="en"
         page={3}
         question="Why do seed banks test seeds?"
         questionLanguage={questionLanguage}
         hint={hint}
         answer={draft}
         onAnswerChange={setDraft}
+        isWriting={isWriting}
+        onWritingChange={setIsWriting}
         sourceViewed={sourceViewed}
         onCheck={() => onCheck(draft)}
         onShowInBook={onShowInBook}
+        onReplace={replaceable ? onReplace : undefined}
+        voice={speaks ? voice : undefined}
       />
     )
   }
   render(<Parent />)
-  return {
-    user: userEvent.setup(),
-    onCheck,
-    onShowInBook,
-    box: screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your answer' }),
-    check: screen.getByRole('button', { name: 'Check answer' }),
-  }
+  const user = userEvent.setup()
+  const press = (name: string) => user.click(screen.getByRole('button', { name }))
+  return { user, press, onCheck, onShowInBook, onReplace }
 }
+
+/** The same, for a student who writes. */
+const showBox = (options?: Options) => ({
+  ...show(options),
+  box: screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your answer' }),
+  check: screen.getByRole('button', { name: 'Check my answer' }),
+})
 
 test('the page is announced as hidden and the question carries its own language', () => {
   show({ questionLanguage: 'hi' })
@@ -50,7 +67,7 @@ test('the page is announced as hidden and the question carries its own language'
 })
 
 test('an answer is sent exactly as it was written, with its new lines', async () => {
-  const { user, onCheck, box, check } = show()
+  const { user, onCheck, box, check } = showBox()
 
   await user.type(box, ' Thandi jagah{Enter}aur sprout test ')
   expect(onCheck).not.toHaveBeenCalled()
@@ -63,7 +80,7 @@ test.each([
   ['empty', ''],
   ['only spaces and new lines', ' \n  '],
 ])('an answer that is %s is not sent, and the message says what to do', async (_name, answer) => {
-  const { user, onCheck, box, check } = show({ answer })
+  const { user, onCheck, box, check } = showBox({ answer })
   expect(box).not.toBeInvalid()
 
   await user.click(check)
@@ -81,7 +98,7 @@ test.each([
 })
 
 test('pressing twice with an empty box brings the student back to it both times', async () => {
-  const { user, box, check } = show()
+  const { user, box, check } = showBox()
 
   await user.click(check)
   await user.click(check)
@@ -102,14 +119,14 @@ test.each([
 
 test('10,000 emoji are allowed, because each one counts as one character', async () => {
   const answer = '🌱'.repeat(10_000)
-  const { user, onCheck, check } = show({ answer })
+  const { user, onCheck, check } = showBox({ answer })
 
   await user.click(check)
   expect(onCheck).toHaveBeenCalledExactlyOnceWith(answer)
 })
 
 test('an answer over the limit is kept in full but not sent', async () => {
-  const { user, onCheck, box, check } = show({ answer: 'a'.repeat(9999) })
+  const { user, onCheck, box, check } = showBox({ answer: 'a'.repeat(9999) })
 
   await user.click(box)
   await user.paste('bcd')
@@ -121,7 +138,7 @@ test('an answer over the limit is kept in full but not sent', async () => {
 })
 
 test('a screen reader hears about the limit once, not on every key press', async () => {
-  const { user, box } = show({ answer: 'a'.repeat(8999) })
+  const { user, box } = showBox({ answer: 'a'.repeat(8999) })
   const status = screen.getByRole('status')
   expect(status).toBeEmptyDOMElement()
 
@@ -133,22 +150,62 @@ test('a screen reader hears about the limit once, not on every key press', async
   expect(status.textContent).toBe(heard)
 })
 
-test('the book can be opened before answering, and the button explains the cost first', async () => {
-  const { user, onCheck, onShowInBook, box } = show()
-  const button = screen.getByRole('button', { name: 'Show in book' })
-  expect(button).toHaveAccessibleDescription(/10 minutes instead of 24 hours/)
+test('the page can be opened from Help, which explains the cost first', async () => {
+  const { press, onCheck, onShowInBook } = show()
+  expect(screen.queryByRole('button', { name: 'Look at the page' })).not.toBeInTheDocument()
+  await press('Help')
+  expect(screen.getByRole('dialog', { name: 'Need help?' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Look at the page' })).toHaveAccessibleDescription(
+    'Then Smriti asks you again in 10 minutes, not tomorrow.',
+  )
+  expect(screen.queryByRole('button', { name: 'Ask me something else' })).not.toBeInTheDocument()
 
-  await user.click(button)
+  await press('Go back to my answer')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(onShowInBook).not.toHaveBeenCalled()
+
+  await press('Help')
+  await press('Look at the page')
   expect(onShowInBook).toHaveBeenCalledOnce()
   expect(onCheck).not.toHaveBeenCalled()
-  expect(box).not.toBeInvalid()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
-test('a question continued after opening the book says so', () => {
-  show({ sourceViewed: true })
-  expect(screen.getByRole('button', { name: 'Show in book' })).toHaveAccessibleDescription(
-    /You opened the book for this question/,
+test('a question continued after looking at its page says so', async () => {
+  const { press } = show({ sourceViewed: true })
+  await press('Help')
+  expect(screen.getByRole('button', { name: 'Look at the page' })).toHaveAccessibleDescription(
+    /You looked at it for this question/,
   )
+})
+
+test('another question is in Help too, where the server allows one', async () => {
+  const { press, onReplace } = show({ replaceable: true })
+  await press('Help')
+  expect(screen.getByRole('button', { name: 'Ask me something else' })).toHaveAccessibleDescription(
+    /your answer is cleared\. This uses one of today’s requests\.$/,
+  )
+  await press('Ask me something else')
+  expect(onReplace).toHaveBeenCalledOnce()
+})
+
+test('speaking comes first, and the answer stays when the student changes to writing and back', async () => {
+  const { user, press } = show({ speaks: true })
+  expect(screen.getByRole('button', { name: 'Tap and say your answer' })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Check my answer' })).not.toBeInTheDocument()
+
+  await press('Write instead')
+  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Cold')
+  await press('Speak instead')
+  expect(screen.getByText('Cold')).toBeInTheDocument()
+  await press('Write instead')
+  expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('Cold')
+})
+
+test('where voice is not possible, only writing is offered', () => {
+  show()
+  expect(screen.queryByRole('button', { name: 'Speak instead' })).not.toBeInTheDocument()
 })
 
 test('a hint appears only on a retry, in its own language, and the help text changes', () => {

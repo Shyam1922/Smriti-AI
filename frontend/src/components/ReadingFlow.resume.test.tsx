@@ -1,16 +1,14 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ALL, answerBox, button, heading, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION, TITLE, WELCOME } from '../test-flow'
+import { ALL, button, CHECK, type Flow, heading, HIDE, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION, TITLE, WELCOME } from '../test-flow'
 import { connectTestServer } from '../test-server'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const QUESTIONS = 'POST /challenges'
 const LOAD_PAGE_TWO = 'GET /books/seed/pages/2'
-const DUE = 'Your review is due now'
-const OPEN = 'You left a question open'
-
-type Flow = ReturnType<typeof openFlow>
+const DUE = 'Check what you still remember'
+const OPEN = 'Finish your question'
 
 /** What another tab does, without this one knowing. */
 const post = (path: string, body: object) => fetch(`/api/v1${path}`, { method: 'POST', body: JSON.stringify(body) })
@@ -26,7 +24,7 @@ async function leaveQuestionOpen({ save = false } = {}) {
     await screen.findByText(PAGE_TWO)
     await flow.press('Save my place')
     await screen.findByText('Your place is saved on page 2.')
-    await flow.press('Ask me about this page')
+    await flow.press(HIDE)
     await heading(QUESTION)
   } else {
     await flow.startQuestion()
@@ -59,7 +57,6 @@ describe('a question left open', () => {
     expect(await screen.findByText(OPEN)).toBeInTheDocument()
     expect(screen.getByText(QUESTION)).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
-    expect(server.sentTo('GET /books/seed/pages/1')).toHaveLength(1)
     expect(server.sentTo(LOAD_PAGE_TWO)).toHaveLength(before)
     expect(server.sentTo('GET /reader/open').at(-1)?.id).toBeNull()
     expect(document.body).toHaveFocus()
@@ -69,16 +66,18 @@ describe('a question left open', () => {
     const flow = await leaveQuestionOpen()
     await flow.press('Continue the question')
     expect(await heading(QUESTION)).toHaveFocus()
-    expect(answerBox()).toHaveValue('')
+    expect(await flow.box()).toHaveValue('')
     expect(askedFor(flow)).toEqual([null, null])
     expect(flow.server.sentTo(MARKER)).toHaveLength(0)
   })
 
   test('can wait while the student reads page 1, with its own page still hidden', async () => {
     const flow = await leaveQuestionOpen()
+    await flow.openBook(TITLE)
     await flow.press('Read')
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
     expect(await heading(TITLE)).toHaveFocus()
-    expect(button('Show page 2')).toHaveAccessibleDescription(/10 minutes instead of 24 hours/)
+    expect(button('Show page 2')).toHaveAccessibleDescription(/asks you again in 10 minutes, not tomorrow/)
     expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument()
 
     // The passage for the feedback is loaded, though another page was open.
@@ -95,12 +94,13 @@ describe('a question left open', () => {
 
 describe('opening the hidden page', () => {
   test.each([
-    ['from the card', true, ['Show page 2']],
+    ['from the book’s own screen', true, ['Show page 2']],
     ['by turning the page', false, ['Read', 'Show page 2']],
   ])('%s is saved first, and then counts as help', async (_name, save, presses) => {
     const flow = await leaveQuestionOpen({ save })
     const loads = flow.server.sentTo(LOAD_PAGE_TWO).length
     const release = flow.server.holdOnce(MARKER)
+    await flow.openBook(TITLE)
     for (const name of presses) await flow.press(name)
 
     await screen.findByText('Opening the book…')
@@ -109,7 +109,7 @@ describe('opening the hidden page', () => {
 
     release()
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
-    await flow.press('Ask me about this page')
+    await flow.press(HIDE)
     await heading(QUESTION)
     await flow.write('Cold')
     await flow.checkAndAllow()
@@ -121,6 +121,7 @@ describe('opening the hidden page', () => {
     const flow = await leaveQuestionOpen({ save: true })
     const loads = flow.server.sentTo(LOAD_PAGE_TWO).length
     flow.server.refuseOnce(MARKER, 'unavailable')
+    await flow.openBook(TITLE)
     await flow.press('Show page 2')
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
@@ -136,6 +137,7 @@ describe('opening the hidden page', () => {
   test('is free when the question was finished somewhere else', async () => {
     const flow = await leaveQuestionOpen({ save: true })
     flow.server.refuseOnce(MARKER, 'challenge_closed')
+    await flow.openBook(TITLE)
     await flow.press('Show page 2')
 
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
@@ -149,28 +151,28 @@ describe('a review', () => {
     expect(screen.queryByText(OPEN)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue the question' })).not.toBeInTheDocument()
 
-    await flow.press('Start the review')
+    await flow.press('Start')
     await heading(QUESTION)
     expect(askedFor(flow)).toEqual([null, 'q1'])
-    expect(answerBox()).toHaveValue('')
+    expect(await flow.box()).toHaveValue('')
     expect(screen.queryByText('Hint')).not.toBeInTheDocument()
 
     await flow.write('Cold')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ONE_OF_TWO)
     expect(flow.attempts()).toMatchObject([{ challenge_id: 'q1' }, { challenge_id: 'q2', source_viewed: false }])
   })
 
   test('is not repeated once it has been answered', async () => {
     const flow = await returnForReview()
-    await flow.press('Start the review')
+    await flow.press('Start')
     await heading(QUESTION)
     await flow.write('Cold')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ONE_OF_TWO)
-    await flow.press('Show in book')
+    await flow.lookAtPage()
     await screen.findByText(PAGE_TWO)
-    await flow.press('Ask me about this page')
+    await flow.press(HIDE)
     await heading(QUESTION)
     expect(askedFor(flow)).toEqual([null, 'q1', null])
   })
@@ -181,17 +183,18 @@ describe('a review', () => {
     await flow.write('Cold')
     await flow.checkAndAllow()
     await flow.press('Try again')
-    await flow.press('Check answer')
+    await flow.press(CHECK)
     await heading(ALL)
     flow.server.skipMinutes(24 * 60)
 
     const back = flow.reload()
     await screen.findByText(DUE)
+    await back.openBook(TITLE)
     await back.press('Read')
     await back.press('Next page')
     await screen.findByText(PAGE_TWO)
     expect(back.server.sentTo(MARKER)).toHaveLength(0)
-    await back.press('Ask me about this page')
+    await back.press(HIDE)
     await heading(QUESTION)
     expect(askedFor(back)).toEqual([null, 'q1'])
   })
@@ -202,12 +205,12 @@ describe('a review', () => {
     await flow.write('Cold')
     await flow.checkAndAllow()
     await heading(ONE_OF_TWO)
-    expect(screen.getByText(/^Next review: (today|tomorrow) at /)).toBeInTheDocument()
+    expect(screen.queryByText(DUE)).not.toBeInTheDocument()
 
     flow.server.skipMinutes(9)
     flow.reload()
     expect(await screen.findByText(OPEN)).toBeInTheDocument()
-    expect(screen.getByText(/^Next review: (today|tomorrow) at /)).toBeInTheDocument()
+    expect(screen.getByText(/^Smriti asks you again (today|tomorrow) at /)).toBeInTheDocument()
     expect(screen.queryByText(DUE)).not.toBeInTheDocument()
   })
 
@@ -215,7 +218,7 @@ describe('a review', () => {
     const flow = await returnForReview()
     await post('/challenges', { book_id: 'seed', page: 2, review_of: 'q1' })
     await post('/attempts', { challenge_id: 'q2', client_request_id: 'other-tab', answer: 'Cold' })
-    await flow.press('Start the review')
+    await flow.press('Start')
     expect(await screen.findByRole('alert')).toHaveTextContent('This review isn’t due yet.')
 
     await flow.press('Continue the question')
@@ -253,18 +256,20 @@ describe('a review', () => {
     expect(screen.queryByText(OPEN)).not.toBeInTheDocument()
 
     server.replyOnce(QUESTIONS, 200, question)
-    await back.press('Start the review')
+    // This student was never asked for permission, so that comes first.
+    await back.press('Start')
+    await back.press('Not now')
     await heading(QUESTION)
     expect(askedFor(back)).toEqual(['q2'])
-    expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
+    expect(await back.helpNote()).toMatch(/You looked at it for this question/)
   })
 
   test('is started once when the connection drops', async () => {
     const flow = await returnForReview()
     flow.server.loseAnswerOnce(QUESTIONS)
-    await flow.press('Start the review')
+    await flow.press('Start')
     await screen.findByRole('alert')
-    await flow.press('Start the review')
+    await flow.press('Start')
     await heading(QUESTION)
     const [, first, second] = flow.server.sentTo(QUESTIONS)
     expect(second).toEqual(first)

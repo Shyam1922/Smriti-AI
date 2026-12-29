@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { chooseScans, SCAN_LIMIT, scanKey, type BookDraft, type Scan } from '../lib/bookDraft'
 import { ChosenFile, PageRange, Problem } from './BookDetails'
+import { field, heading, mainButton, otherButton, Top } from './ui'
 
 type ScanPagesProps = {
   /** Its PDF can only be read as pictures. The parent keeps it, so it survives a look at another screen. */
@@ -19,7 +20,6 @@ type ScanPagesProps = {
   status?: ReactNode
 }
 
-const button = 'min-h-12 cursor-pointer rounded-full px-6'
 const names = new Intl.DisplayNames('en-IN', { type: 'language' })
 const list = new Intl.ListFormat('en-IN')
 
@@ -73,13 +73,16 @@ export function ScanPages({ draft, onChange, languages, onRead, onContinue, onRe
   return (
     <form
       noValidate
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5 pb-6"
       onSubmit={(event) => {
         event.preventDefault()
         press()
       }}
     >
-      <h2 tabIndex={-1} className="text-2xl leading-snug font-medium outline-none">
+      <Top>
+        <p className="text-lg">Add a book</p>
+      </Top>
+      <h2 tabIndex={-1} className={heading}>
         These pages are pictures
       </h2>
       <p>Smriti can’t read the words in this PDF by itself. Sarvam AI can read pictures of its pages for you.</p>
@@ -100,7 +103,7 @@ export function ScanPages({ draft, onChange, languages, onRead, onContinue, onRe
             onChange={(event) => onChange({ ...draft, scan: { ...scan, language: event.target.value } })}
             aria-invalid={showProblems && !scan.language}
             aria-describedby={`${id}-problem`}
-            className="border-bottle mt-2 block min-h-12 w-full rounded-lg border-2 px-4"
+            className={`${field} mt-2 min-h-14`}
           >
             <option value="" disabled>
               Choose a language
@@ -132,19 +135,19 @@ export function ScanPages({ draft, onChange, languages, onRead, onContinue, onRe
           </p>
         )}
         {(left > 0 || hasWords || pages.length === 0) && (
-          <button ref={readButton} type="submit" aria-disabled={isReading} className={`${button} bg-bottle text-white`}>
+          <button ref={readButton} type="submit" aria-disabled={isReading} className={mainButton}>
             {label}
           </button>
         )}
         {reading ? (
           // With its own key it can't turn into the next button under the student's finger.
-          <button key="stop" type="button" data-works onClick={reading.onStop} className={`${button} border-bottle border-2`}>
+          <button key="stop" type="button" data-works onClick={reading.onStop} className={otherButton}>
             Stop
           </button>
         ) : (
           isPartly &&
           hasWords && (
-            <button type="button" onClick={() => onContinue(read)} className={`${button} border-bottle border-2`}>
+            <button type="button" onClick={() => onContinue(read)} className={otherButton}>
               Go on with {read.length === 1 ? 'the page' : `the ${read.length} pages`} already read
             </button>
           )

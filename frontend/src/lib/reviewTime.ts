@@ -13,7 +13,7 @@ function dayAndTime(due: Date, now: Date) {
 /** Says when the next review is. */
 export function reviewLabel(time: string, now = new Date()) {
   const due = new Date(time)
-  return due <= now ? 'Next review: due now' : `Next review: ${dayAndTime(due, now)}`
+  return due <= now ? 'Smriti can ask you again now' : `Smriti asks you again ${dayAndTime(due, now)}`
 }
 
 /** Says when to try again. A daily limit can mean hours, which nobody counts in seconds. */

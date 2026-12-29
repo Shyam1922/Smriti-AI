@@ -7,7 +7,7 @@ const SAMPLE_NOTICE =
 /** The app opens straight into the book. */
 export function App() {
   return (
-    <main className="mx-auto max-w-xl px-6 pt-4 pb-10">
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-5">
       <ReadingFlow
         notice={import.meta.env.VITE_SAMPLE_DATA ? SAMPLE_NOTICE : undefined}
         practice={import.meta.env.VITE_PRACTICE ? PRACTICE : undefined}

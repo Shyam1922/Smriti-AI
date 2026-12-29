@@ -74,14 +74,14 @@ Open the address on a computer, then on a phone.
 
 | Do this | You should see |
 |---|---|
-| Open the address | "Remember what you read", and a lock or `https://` in the address bar |
-| Press **Try it**, then **Show in book**, then **Save my place** | "Your place is saved on page 2." |
-| Reload the page | "Welcome back" |
-| In Railway, open the three dots on the deployment and choose **Redeploy**. Wait until it is successful, then reload the page | "Welcome back" again. This shows that the disk works |
-| Press **Continue the question**, write anything, press **Check answer**, allow it and save | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
-| Press **Your data**, then **Delete my data**, and confirm | "Your data is deleted" |
+| Open the address | "Read it. Then say it in your own words.", and a lock or `https://` in the address bar |
+| Press **Try it with a sample page**, then **Next page**, then **Save** | "Your place is saved on page 2." |
+| Reload the page | "Keep reading" |
+| In Railway, open the three dots on the deployment and choose **Redeploy**. Wait until it is successful, then reload the page | "Keep reading" again. This shows that the disk works |
+| Press **Read**, **Hide the page and ask me** and **Yes, allow both**. Then press **Write instead**, write anything and press **Check my answer** | "This isn’t available right now. Try again in a moment." This is right, because Sarvam is off |
+| Go back to the home screen, open **Settings**, press **Delete my data** and confirm | "Your data is deleted" |
 
-If "Welcome back" is missing after the redeploy, check that the mount path is exactly `/data`.
+If "Keep reading" is missing after the redeploy, check that the mount path is exactly `/data`.
 
 ### 8. Set a spending limit
 
@@ -92,7 +92,7 @@ On Hobby, open the workspace's **Usage** page, press **Set Usage Limits** and fi
 Do this only when all of these are true:
 
 - Every check in Part 1 passed.
-- You know how long Sarvam keeps text and recordings, and the permission screen says so. Until then, it tells visitors that its wording is a draft.
+- You know how long Sarvam keeps text and recordings, and the permission screen says so. Until then, its details say that Smriti can't say yet how long Sarvam keeps this.
 - You accept that anyone with the address can use your Sarvam credits, up to the daily limit.
 
 1. In **Variables**, add `SARVAM_API_KEY`. Paste the key only there, never in a file, a chat or a screenshot.

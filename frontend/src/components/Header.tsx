@@ -1,59 +1,49 @@
+import { Icon, type IconName } from './ui'
+
+export type Tab = 'home' | 'books' | 'settings'
+
+const tabs: { tab: Tab; label: string; icon: IconName }[] = [
+  { tab: 'home', label: 'Home', icon: 'home' },
+  { tab: 'books', label: 'My books', icon: 'books' },
+  { tab: 'settings', label: 'Settings', icon: 'settings' },
+]
+
 type HeaderProps = {
-  /** Shown under the name on every screen, for example to say that this is sample data. */
-  notice?: string | undefined
-  /** Left out on the screen with the books, and before they are loaded. */
-  onYourBooks?: (() => void) | undefined
-  /** Left out where there is no data to show yet, or the student is already there. */
-  onYourData?: (() => void) | undefined
-  /** Goes to the screen before this one. Left out on the home screen. */
-  onBack?: (() => void) | undefined
+  /** The main screen the student is on. Left out before the books are loaded. */
+  tab?: Tab | undefined
+  onTab?: ((tab: Tab) => void) | undefined
 }
 
-const link = 'min-h-12 cursor-pointer underline'
-
-export function Header({ notice, onYourBooks, onYourData, onBack }: HeaderProps) {
+/** The name and the three main screens: at the top on a laptop, and below the thumb on a phone. */
+export function Header({ tab, onTab }: HeaderProps) {
   return (
-    <header className="flex flex-col gap-4">
-      <div className="border-edge flex min-h-16 flex-wrap items-center justify-between gap-x-4 border-b pb-2">
-        <h1 className="font-book text-3xl leading-normal">
-          <span lang="hi" aria-hidden="true">
-            स्मृति
-          </span>
-          <span className="sr-only">Smriti</span>
-        </h1>
-        <div className="flex gap-4">
-          {onYourBooks && (
-            <button type="button" onClick={onYourBooks} className={link}>
-              Your books
-            </button>
-          )}
-          {onYourData && (
-            <button type="button" onClick={onYourData} className={link}>
-              Your data
-            </button>
-          )}
-        </div>
-      </div>
-      {notice && <p className="text-soft">{notice}</p>}
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          className="-my-2 flex min-h-12 cursor-pointer items-center gap-1 self-start pr-3 font-medium"
+    <header className="flex min-h-18 items-center justify-between sm:mt-2 sm:mb-4">
+      <h1 className="font-book text-3xl leading-normal">
+        <span lang="hi" aria-hidden="true">
+          स्मृति
+        </span>
+        <span className="sr-only">Smriti</span>
+      </h1>
+      {onTab && (
+        <nav
+          aria-label="Main"
+          className="border-edge fixed inset-x-0 bottom-0 z-10 flex border-t bg-white px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="stroke-bottle size-5 shrink-0"
-          >
-            <path d="m15 5-7 7 7 7" />
-          </svg>
-          Back
-        </button>
+          {tabs.map(({ tab: name, label, icon }) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onTab(name)}
+              aria-current={name === tab ? 'page' : undefined}
+              className="group text-soft aria-[current=page]:text-bottle sm:hover:bg-mist sm:aria-[current=page]:bg-petal flex min-h-14 flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl text-sm font-medium whitespace-nowrap sm:min-h-12 sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:text-base"
+            >
+              <span className="group-aria-[current=page]:bg-petal rounded-full px-4.5 py-0.5 sm:p-0">
+                <Icon name={icon} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </nav>
       )}
     </header>
   )

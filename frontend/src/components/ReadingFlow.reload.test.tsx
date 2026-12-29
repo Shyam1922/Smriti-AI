@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { button, heading, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION } from '../test-flow'
+import { heading, MARKER, ONE_OF_TWO, openFlow, openReader, PAGE_TWO, QUESTION } from '../test-flow'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -8,6 +8,7 @@ describe('after a reload', () => {
   test('an open question comes back with its page hidden and not even loaded', async () => {
     const { startQuestion, reload, server } = openFlow()
     await startQuestion()
+    expect(server.sentTo('GET /books/seed/pages/2')).toHaveLength(1)
     const loads = server.sentTo('GET /books/seed/pages/2').length
 
     const { container, press, write, checkAndAllow } = reload()
@@ -25,7 +26,7 @@ describe('after a reload', () => {
     expect(server.sentTo('GET /books/seed/pages/2').at(-1)?.id).toBeNull()
   })
 
-  test('the feedback still shows, fully covered, when the passage cannot be loaded', async () => {
+  test('the feedback still shows, without the book, when the passage cannot be loaded', async () => {
     const { startQuestion, reload, server } = openFlow()
     await startQuestion()
 
@@ -38,21 +39,20 @@ describe('after a reload', () => {
 
     await heading(ONE_OF_TWO)
     expect(screen.getByText('You explained how storage slows ageing.')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Rest of the page is hidden' })).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
   })
 
   test('the app still knows that the book was opened, and can open it again', async () => {
-    const { startQuestion, press, reload } = openFlow()
+    const { startQuestion, lookAtPage, reload } = openFlow()
     await startQuestion()
-    await press('Show in book')
+    await lookAtPage()
     await screen.findByText(PAGE_TWO)
 
     const after = reload()
     await after.press('Continue the question')
     await heading(QUESTION)
-    expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
-    await after.press('Show in book')
+    expect(await after.helpNote()).toMatch(/You looked at it for this question/)
+    await after.lookAtPage()
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
   })
 
@@ -60,14 +60,14 @@ describe('after a reload', () => {
     const { startQuestion, reload, server } = openFlow()
     await startQuestion()
 
-    const { container, write, checkAndAllow, press, attempts } = reload()
+    const { container, write, checkAndAllow, press, lookAtPage, helpNote, attempts } = reload()
     await press('Continue the question')
     await heading(QUESTION)
     server.refuseOnce('GET /books/seed/pages/2', 'unavailable')
-    await press('Show in book')
+    await lookAtPage()
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
-    expect(button('Show in book')).toHaveAccessibleDescription(/You opened the book for this question/)
+    expect(await helpNote()).toMatch(/You looked at it for this question/)
 
     await write('Cold')
     await checkAndAllow()
@@ -83,9 +83,9 @@ describe('after a reload', () => {
     await screen.findByText('Your place is saved on page 2.')
 
     const { container, press: pressAfter } = reload()
-    expect(await screen.findByText('Your place is saved on page 2.')).toBeInTheDocument()
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(PAGE_TWO)
-    await pressAfter('Read from page 2')
+    await pressAfter('Read')
     expect(await screen.findByText(PAGE_TWO)).toBeInTheDocument()
     expect(server.sentTo('GET /books/seed/pages/2').at(-1)?.id).not.toBeNull()
     expect(server.sentTo(MARKER)).toHaveLength(0)
