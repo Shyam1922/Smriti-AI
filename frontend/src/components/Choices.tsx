@@ -14,7 +14,7 @@ type ChoiceListProps = {
 }
 
 const all: { choice: Choice; icon: IconName; label: string; note: string }[] = [
-  { choice: 'speech', icon: 'mic', label: 'My voice', note: 'So I can speak my answers and listen to feedback' },
+  { choice: 'speech', icon: 'mic', label: 'My voice', note: 'So I can speak my answers, and hear questions and feedback' },
   { choice: 'text_assessment', icon: 'write', label: 'My answers', note: 'So they can be checked' },
   { choice: 'chapters', icon: 'read', label: 'Pages of my own books', note: 'So it can ask questions about them' },
 ]
@@ -77,8 +77,8 @@ export function WhatIsSent({ choices, practice }: { choices: Choices; practice?:
   return (
     <>
       <p>
-        <strong className="font-medium">My voice:</strong> your recordings, with whatever you say in them, and feedback to be
-        read aloud.
+        <strong className="font-medium">My voice:</strong> your recordings, with whatever you say in them, and questions
+        and feedback to be read aloud. A question is translated first if you want to hear it in another language.
       </p>
       <p>
         <strong className="font-medium">My answers:</strong> your answer and the part of the book it is about. A hint may be

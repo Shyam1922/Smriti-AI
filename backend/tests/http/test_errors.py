@@ -29,7 +29,7 @@ CASES = example("errors")["cases"] + [
 ]
 SECRET = "my private answer"
 
-# Method, path and a JSON body that works. Together these are all twenty routes.
+# Method, path and a JSON body that works. Together these are all 21 routes.
 # A recording and a picture are not JSON, so test_speech.py and test_scans.py have their own tests.
 ROUTES = [
     ("POST", "/sessions", {}),
@@ -47,6 +47,7 @@ ROUTES = [
     ("PUT", "/challenges/q1/source-view", {"source_viewed": True}),
     ("POST", "/challenges/q1/replace", {}),
     ("POST", "/challenges/q1/answer", {}),
+    ("POST", "/challenges/q1/listen", {"language": "hi"}),
     ("POST", "/attempts", example("partial-answer")["request"]),
     ("POST", "/speech/transcribe", None),
     ("POST", "/speech/synthesize", {"attempt_id": "a1"}),
@@ -179,6 +180,7 @@ class TestBody:
             ("/challenges", "page", ["2", 2.5, True, None]),
             ("/challenges", "review_of", [1, False, ["q1"]]),
             ("/challenges/q1/source-view", "source_viewed", [False, 1, "true", None]),
+            ("/challenges/q1/listen", "language", [None, 1, ["hi"]]),
             ("/attempts", "source_viewed", ["false", 0, None]),
             ("/attempts", "answer", ["", " \n\t\u00a0\u2003", None, 5, "a" * 10_001, "🌱" * 10_001]),
             ("/attempts", "client_request_id", [None, 1, "r2", "R1", " r1"]),
@@ -256,7 +258,7 @@ class TestActivityId:
             if r[1]
             in (
                 "/books", "/books/b1", "/books/seed/missed", "/challenges/q1/replace",
-                "/challenges/q1/answer",
+                "/challenges/q1/answer", "/challenges/q1/listen",
                 "/sessions/current/chapter-consent", "/scans/pages",
             )
         ],

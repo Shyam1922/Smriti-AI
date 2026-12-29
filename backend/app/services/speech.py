@@ -1,5 +1,6 @@
 """Consent and ownership are checked from SQLite before dispatch and after return."""
 import asyncio
+import base64
 import hashlib
 import secrets
 import time
@@ -10,9 +11,10 @@ from typing import Protocol
 
 from ..core.errors import ServiceError
 from ..integrations.sarvam.speech import SarvamSpeech
-from ..schemas.records import Feedback, Transcript
+from ..schemas.assessment import FEEDBACK_LANGUAGES
+from ..schemas.records import Feedback, SpokenQuestion, Transcript
 from ..database.sample_book import BOOK_ID
-from .chapter_state import owned, require_chapter, require_live
+from .chapter_state import bind, finish, owned, permissions, require_chapter, require_live
 from .recordings import SECOND, audible, pcm, recording, wav
 from .store import Context, Store, Visit
 from .usage import reserve
@@ -31,6 +33,7 @@ class AudioOutput:
 
 class Voice(Protocol):
     async def transcribe(self, audio: bytes, seconds: float) -> Transcript: ...
+    async def translate_question(self, text: str, target: str, seconds: float) -> str: ...
     async def synthesize(self, text: str, language: str, seconds: float) -> bytes: ...
 
 
@@ -101,18 +104,23 @@ class SpeechService:
         self._store = store
         self._voice = voice
 
-    async def _deliver[T: (Transcript, AudioOutput)](
+    async def _deliver[T: (Transcript, AudioOutput, SpokenQuestion)](
         self, ctx: Context, action: _Action, count: int, deadline: float,
         send: Callable[[Voice], Awaitable[T]], expected: type[T], playback=None,
+        *, listen: tuple[str, str] | None = None,
     ) -> T:
         def authorize(visit: Visit) -> Voice | str:
             _permission(visit)
             book_id = playback(visit) if playback else None
             if self._voice is None:
                 raise ServiceError("unavailable")
+            previous = bind(visit, "listen", *listen, book_id=book_id) if listen else None
             replay = action.claim(visit)
             if replay is not None:
                 return replay
+            if previous and previous["result"]:
+                # Revocation can remove a private voice receipt. Never bill a successful ID again.
+                raise ServiceError("request_conflict")
             if book_id:
                 visit.db.execute("UPDATE voice_requests SET book_id=? WHERE session_id=? AND token=?",
                                  (book_id, visit.session_id, action.token))
@@ -142,11 +150,13 @@ class SpeechService:
             raise
         self._store.remember_voice(ctx.session_id, action.token, result)
         try:
-            def finish(v):
+            def deliver(v):
                 if playback:
                     playback(v)
+                if listen:
+                    finish(v, action.token)
                 action.finish(v)
-            await self._store.visit(ctx, finish)
+            await self._store.visit(ctx, deliver)
         except BaseException:
             self._store.forget_voice(ctx.session_id, action.token)
             raise
@@ -180,6 +190,50 @@ class SpeechService:
 
         return await self._deliver(ctx, _Action.make(ctx, "record", frames), len(chunks), deadline, send, Transcript)
 
+    async def read_question(self, ctx: Context, challenge_id: str, language: str) -> SpokenQuestion:
+        if language not in FEEDBACK_LANGUAGES or not ctx.activity_id:
+            raise ServiceError("invalid_input")
+        deadline = min(ctx.deadline, time.monotonic() + 15)
+
+        def playback(v: Visit):
+            row = v.db.execute(
+                "SELECT question, language, book_id FROM challenges JOIN questions USING(question_id)"
+                " WHERE session_id=? AND challenge_id=?", (v.session_id, challenge_id),
+            ).fetchone()
+            if row is None:
+                raise ServiceError("not_found")
+            owned(v, row["book_id"])
+            if self._voice is None:
+                raise ServiceError("unavailable")
+            _permission(v)
+            if row["book_id"] == BOOK_ID:
+                return row["question"], row["language"], None, permissions(v)[3]
+            revision = require_chapter(v, "speech")
+            require_live(voice=True)
+            return row["question"], row["language"], row["book_id"], revision
+
+        original = await self._store.visit(ctx, playback, write=False)
+        question, source, book_id, _ = original
+
+        def guard(v: Visit):
+            if playback(v) != original:
+                raise ServiceError("consent_required")
+            _remaining(deadline)
+            return book_id
+
+        async def send(voice: Voice) -> SpokenQuestion:
+            text = question
+            if source != language:
+                text = await voice.translate_question(question, language, min(6.0, _remaining(deadline)))
+                await self._store.visit(ctx, guard, write=False)
+            audio = await _speak(voice, text, language, deadline)
+            return SpokenQuestion(challenge_id=challenge_id, language=language, question=text,
+                                  audio=base64.b64encode(audio).decode("ascii"))
+
+        action = _Action.make(ctx, "listen", challenge_id.encode() + b"\0" + language.encode())
+        return await self._deliver(ctx, action, 1 if source == language else 2, deadline, send,
+                                   SpokenQuestion, guard, listen=(challenge_id, language))
+
     async def synthesize(self, ctx: Context, attempt_id: str) -> AudioOutput:
         deadline = min(ctx.deadline, time.monotonic() + 15)
 
@@ -212,13 +266,17 @@ class SpeechService:
             messages.append(feedback.hint)
 
         async def send(voice: Voice) -> AudioOutput:
-            audio = await voice.synthesize(" ".join(messages), feedback.language, _remaining(deadline))
-            try:
-                frames = pcm(audio)
-            except ServiceError:
-                raise ServiceError("unavailable") from None
-            if not audible(frames):
-                raise ServiceError("unavailable")
-            return AudioOutput(wav(frames))
+            return AudioOutput(await _speak(voice, " ".join(messages), feedback.language, deadline))
 
         return await self._deliver(ctx, _Action.make(ctx, "play", attempt_id.encode()), 1, deadline, send, AudioOutput, guard)
+
+
+async def _speak(voice: Voice, text: str, language: str, deadline: float) -> bytes:
+    audio = await voice.synthesize(text, language, _remaining(deadline))
+    try:
+        frames = pcm(audio)
+    except ServiceError:
+        raise ServiceError("unavailable") from None
+    if not audible(frames):
+        raise ServiceError("unavailable")
+    return wav(frames)

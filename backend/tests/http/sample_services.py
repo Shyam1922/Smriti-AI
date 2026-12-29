@@ -3,6 +3,7 @@
 It remembers students in memory and replies with the approved v0.3 examples. It
 reads no answer: the first check is always partial and the second is complete.
 """
+import base64
 import json
 import time
 from collections.abc import Callable
@@ -18,6 +19,8 @@ from backend.app.core.errors import ServiceError
 
 # Not real sound. Every byte value is here, so a change on the way would show.
 SOUND = b"RIFF\r\n\r\n--" + bytes(range(256))
+
+SPOKEN = {"en": "Why do seed banks test seeds?", "hi": "बीज बैंक बीजों की जाँच क्यों करते हैं?"}
 
 FIXTURES = Path(__file__).parents[3] / "contracts" / "fixtures" / "v0.3"
 
@@ -278,6 +281,18 @@ class SampleServices:
             raise ServiceError("consent_required")
         self._renew(ctx)
         return SimpleNamespace(data=SOUND, media_type="audio/wav")
+
+    async def read_question(self, ctx, challenge_id, language):
+        self._called("read_question", challenge_id, language)
+        if not ctx.question or ctx.question["id"] != challenge_id:
+            raise ServiceError("not_found")
+        if not ctx.consent["speech"]:
+            raise ServiceError("consent_required")
+        if language not in SPOKEN:
+            raise ServiceError("invalid_input")
+        self._renew(ctx)
+        sound = base64.b64encode(SOUND).decode()
+        return Record(challenge_id=challenge_id, language=language, question=SPOKEN[language], audio=sound)
 
     async def due_reviews(self, ctx):
         self._called("due_reviews")

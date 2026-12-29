@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ANSWER_LIMIT, characters, countCharacters } from '../lib/characters'
 import { Cloth } from './Cloth'
 import { Hint } from './Hint'
+import { ListenQuestion, type QuestionSound } from './ListenQuestion'
 import { Sheet } from './Sheet'
 import { WarningIcon } from './Status'
 import { Bar, field, heading, Icon, mainButton, quietButton, Top, TopTitle } from './ui'
@@ -39,6 +40,8 @@ type RecallProps = {
   status?: ReactNode
   /** Given when the student chose not to have answers checked. Asks again. */
   onAllow?: (() => void) | undefined
+  /** For hearing the question. Left out where there is no voice. */
+  listening?: QuestionSound | undefined
   /** Left out where the student can only write. */
   voice?: Omit<Voice, 'status'> | undefined
 }
@@ -64,11 +67,14 @@ export function Recall({
   onReplace,
   status,
   onAllow,
+  listening,
   voice,
 }: RecallProps) {
   const [isRecording, setIsRecording] = useState(false)
   const [needsHelp, setNeedsHelp] = useState(false)
   const speaks = voice !== undefined && !isWriting
+  /** The question is on the screen twice then, and the microphone still has to fit below it. */
+  const isTranslated = Boolean(listening?.heard) && listening?.language !== questionLanguage
   /** An earlier answer and its hint need room, so the microphone moves into the bar at the bottom.
    *  Nothing moves while the student waits for the words of a first answer. */
   const isLater = hint !== null || answer.trim() !== ''
@@ -130,10 +136,11 @@ export function Recall({
       <Top line={<p className="text-soft text-[0.95rem] leading-tight">Page {page}</p>}>
         <TopTitle title={title} language={titleLanguage} />
       </Top>
-      <Cloth height={speaks && !isShort ? 96 : 48} label="The page is hidden while you answer" motion="fold" />
+      <Cloth height={speaks && !isShort && !isTranslated ? 96 : 48} label="The page is hidden while you answer" motion="fold" />
       <h2 lang={questionLanguage} tabIndex={-1} className={heading}>
         {question}
       </h2>
+      {listening && <ListenQuestion {...listening} written={questionLanguage} isQuiet={isRecording} />}
       {hint && <Hint {...hint} />}
       {onAllow && (
         <div className="flex flex-col items-start rounded-2xl bg-white px-4 pt-3 pb-1">

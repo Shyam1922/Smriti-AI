@@ -153,6 +153,14 @@ describe('the four routes whose examples are in the contract text', () => {
     expect(sent()).toMatchObject({ path: '/api/v1/speech/synthesize', body: '{"attempt_id":"a1"}', activityId: 'act-2' })
   })
 
+  test('a question comes back with its words and its sound', async () => {
+    reply({ challenge_id: 'q1', language: 'hi', question: 'क्यों?', audio: btoa('RIFF') })
+    const { question, sound } = await api.hearQuestion('q1', 'hi', 'act-3')
+    expect(question).toBe('क्यों?')
+    expect([sound.type, await sound.text()]).toEqual(['audio/wav', 'RIFF'])
+    expect(sent()).toMatchObject({ path: '/api/v1/challenges/q1/listen', body: '{"language":"hi"}', activityId: 'act-3' })
+  })
+
   test('deleting everything', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     expect(await api.deleteSession()).toBeUndefined()

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { button, heading, openFlow } from '../test-flow'
 import { makePdf } from '../test-pdf'
@@ -219,7 +219,7 @@ test('Stop keeps what was already sent and sends nothing more', async () => {
   expect(screen.getByText(/^Stopping\./)).toBeInTheDocument()
   release()
   expect(await screen.findByText(/Still missing/)).toHaveTextContent('Smriti has read 2 of 5 pages. Still missing: pages 3, 4 and 5.')
-  expect(button('Read the other 3 pages')).toHaveFocus()
+  await waitFor(() => expect(button('Read the other 3 pages')).toHaveFocus())
   expect(flow.server.sentTo(HINDI)).toHaveLength(2)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

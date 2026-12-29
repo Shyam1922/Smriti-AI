@@ -11,7 +11,15 @@ import sessionCreated from '../contracts/fixtures/v0.3/session-created.json' wit
 import successfulRetry from '../contracts/fixtures/v0.3/successful-retry.json' with { type: 'json' }
 import transcript from '../contracts/fixtures/v0.3/transcript.json' with { type: 'json' }
 import scenarios from '../contracts/fixtures/v0.4/scenarios.json' with { type: 'json' }
-import type { Book, Bookmark, Challenge, MissedItem, ScannedPage, ShownAnswer } from './src/api/types.ts'
+import type {
+  Book,
+  Bookmark,
+  Challenge,
+  MissedItem,
+  ScannedPage,
+  ShownAnswer,
+  SpokenQuestion,
+} from './src/api/types.ts'
 import { SAMPLE_RATE, wavBytes } from './src/lib/wav.ts'
 
 /* Stands in for the backend, so the app can be tried without one. The sample
@@ -52,6 +60,11 @@ const OWN_QUESTIONS = [
   'How would you explain this page to a friend?',
 ]
 const OWN_HINT = 'What else does this page tell you?'
+/** The question of the sample book in two languages. In the others, only the code of the language is added. */
+const TRANSLATED: Record<string, string> = {
+  hi: 'बीज बैंक भंडारण की स्थिति को नियंत्रित क्यों करते हैं और बीजों की जाँच भी क्यों करते हैं?',
+  ta: 'விதை வங்கிகள் சேமிப்பு நிலைகளை ஏன் கட்டுப்படுத்துகின்றன, விதைகளை ஏன் சோதிக்கின்றன?',
+}
 const OWN_ANSWERS = ['The first point of this page, in simple words.', 'The second point of this page, in simple words.']
 const SAMPLE_ANSWERS = ['Storage slows ageing or keeps seeds usable longer.', 'Tests check whether seeds can still grow.']
 const PAGE_LIMIT = 1200
@@ -438,6 +451,20 @@ export function createSampleApi(now = Date.now) {
         })),
       }
       return ok(shown)
+    }
+    if (question && action === 'listen' && method === 'POST') {
+      if (!id || !input.language) return refuse('invalid_input')
+      const isOwn = question.book_id !== 'seed'
+      if (!session.consent?.speech || (isOwn && !session.chapters)) return refuse('consent_required')
+      use(session, question.book_id, id)
+      const translated = (!isOwn && TRANSLATED[input.language]) || `${question.question} (${input.language})`
+      const spoken: SpokenQuestion = {
+        challenge_id: target,
+        language: input.language,
+        question: input.language === question.language ? question.question : translated,
+        audio: Buffer.from(tune()).toString('base64'),
+      }
+      return ok(spoken)
     }
     if (question && action === 'replace' && method === 'POST') {
       if (!id) return refuse('invalid_input')

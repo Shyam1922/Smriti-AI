@@ -1,8 +1,10 @@
 """A recording reaches the service unchanged, and nothing else gets through."""
+import base64
+
 import pytest
 
 from backend.app.api.uploads import MAX_AUDIO_BYTES
-from backend.tests.http.sample_services import SOUND, example
+from backend.tests.http.sample_services import SOUND, SPOKEN, example
 from backend.tests.http.test_errors import assert_error
 
 WAV = ("answer.wav", SOUND, "audio/wav")
@@ -176,3 +178,32 @@ def test_without_a_voice_service_both_say_unavailable(site, missing):
         del site.services.speech
     assert_error(upload(site, files={"audio": WAV}), "unavailable")
     assert_error(site.send("POST", "/speech/synthesize", {"attempt_id": "a1"}), "unavailable")
+
+
+class TestHearingTheQuestion:
+    PATH = "/challenges/q1/listen"
+
+    def test_words_and_sound_come_back_together(self, site):
+        site.start_question()
+        response = site.send("POST", self.PATH, {"language": "hi"}, "act-hear")
+        assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+        body = response.json()
+        assert list(body) == ["challenge_id", "language", "question", "audio"]
+        assert (body["challenge_id"], body["language"], body["question"]) == ("q1", "hi", SPOKEN["hi"])
+        assert base64.b64decode(body["audio"], validate=True) == SOUND
+        assert site.services.calls[-1] == ("read_question", "q1", "hi")
+
+    def test_an_unknown_language_or_question_is_refused(self, site):
+        site.start_question()
+        assert_error(site.send("POST", self.PATH, {"language": "fr"}, "act-hear"), "invalid_input")
+        assert_error(site.send("POST", "/challenges/q9/listen", {"language": "hi"}, "act-hear"), "not_found")
+
+    def test_it_needs_the_permission_for_voice(self, site):
+        site.start_question()
+        site.send("PUT", "/sessions/current/consent", {"text_assessment": True, "speech": False}, "act-change")
+        assert_error(site.send("POST", self.PATH, {"language": "hi"}, "act-hear"), "consent_required")
+
+    def test_without_a_voice_service_it_says_unavailable(self, site):
+        site.start_question()
+        site.services.speech = None
+        assert_error(site.send("POST", self.PATH, {"language": "hi"}, "act-hear"), "unavailable")

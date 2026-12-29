@@ -88,6 +88,13 @@ class Transcript(Record):
     language: str
 
 
+class SpokenQuestion(Record):
+    challenge_id: str
+    language: FeedbackLanguage
+    question: str = Field(repr=False)
+    audio: str = Field(repr=False)
+
+
 class Evidence(Record):
     page: int
     start: int

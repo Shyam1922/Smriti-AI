@@ -1,4 +1,4 @@
-"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4, v0.9, v0.10 and v0.11. Every rule lives in a service."""
+"""The routes from contracts/api-contract.md, v0.3, and contracts/v0.4, v0.9 to v0.12. Every rule lives in a service."""
 from fastapi import APIRouter, Depends, Request, Response
 
 from ..core.errors import ServiceError
@@ -12,6 +12,7 @@ from .requests import (
     ChapterInput,
     ConsentInput,
     IdentifiedCall,
+    ListenInput,
     MissedInput,
     NoInput,
     SourceViewInput,
@@ -157,6 +158,13 @@ async def transcribe(call: StudentCall) -> Response:
 async def synthesize(call: StudentCall) -> Response:
     body = await read_json(call.request, SynthesisInput)
     return call.reply_with_sound(await _speech(call).synthesize(call.ctx, body.attempt_id))
+
+
+@router.post("/challenges/{challenge_id}/listen")
+async def read_question(call: IdentifiedCall, challenge_id: str) -> Response:
+    """The question in the language the student chose, as words and as sound."""
+    body = await read_json(call.request, ListenInput)
+    return call.reply(await _speech(call).read_question(call.ctx, challenge_id, body.language))
 
 
 @router.post("/scans/pages")

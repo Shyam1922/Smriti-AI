@@ -37,7 +37,7 @@ describe('permission', () => {
   test('comes before the first question, with every switch off and nothing sent', async () => {
     const { server } = await reachPermission()
     expect(allSwitches()).toEqual([
-      ['My voiceSo I can speak my answers and listen to feedback', 'false'],
+      ['My voiceSo I can speak my answers, and hear questions and feedback', 'false'],
       ['My answersSo they can be checked', 'false'],
     ])
     expect(server.sentTo('POST /challenges')).toEqual([])

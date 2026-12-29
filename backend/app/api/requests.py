@@ -107,6 +107,10 @@ class AttemptInput(Input):
         return answer
 
 
+class ListenInput(Input):
+    language: str
+
+
 class SynthesisInput(Input):
     attempt_id: str
 

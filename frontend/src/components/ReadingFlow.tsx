@@ -16,7 +16,7 @@ import { answerLanguage } from '../lib/answerLanguage'
 import { ANSWER_LIMIT, countCharacters } from '../lib/characters'
 import { cleanTitle } from '../lib/cleanText'
 import { forgetDrafts, keepDraft, keptDraft } from '../lib/draft'
-import { forgetLanguage, keepLanguage, lastLanguage } from '../lib/lastLanguage'
+import { forgetLanguage, keepLanguage, keepListening, lastLanguage, lastListening } from '../lib/lastLanguage'
 import { joinPages } from '../lib/pdfText'
 import type { Practice } from '../lib/practice'
 import { findEntry, findQuestion, mustStayHidden, type Shelf } from '../lib/shelf'
@@ -174,6 +174,7 @@ const ASKING = 'Getting your question…'
 const HEARING = 'Writing down what you said…'
 const CHECKING = 'Checking your answer…'
 const SHOWING = 'Getting the answer…'
+const READING_OUT = 'Getting the sound of the question…'
 const SUMMARISING = 'Collecting what you missed. This can take up to 20 seconds…'
 const READING_PAGES = 'Reading your pages…'
 const STOPPING = 'Stopping. The pages that were already sent are still read…'
@@ -198,7 +199,10 @@ const OUT_OF_DATE: ErrorCode[] = [
 ]
 
 /** What the student pressed before permission was asked for. It goes on by itself once allowed. */
-type AskedFor = { action: 'check' | 'listen' | 'replace' } | { action: 'question'; bookId: string; page: number }
+type AskedFor =
+  | { action: 'check' | 'listen' | 'replace' }
+  | { action: 'hear'; language: string }
+  | { action: 'question'; bookId: string; page: number }
 
 /** One recording, cut into parts, with the words of each part once they are known. */
 type Recorded = { number: number; pieces: Blob[]; words: (string | undefined)[] }
@@ -211,6 +215,9 @@ const knownWords = ({ pieces, words }: Recorded) =>
         .filter((text, index, all) => text && !(text === '…' && all[index - 1] === '…'))
         .join(' ')
     : ''
+
+/** A question in one language, with its sound. */
+type Heard = { question: string; sound: Blob }
 
 const titleOf = (name: string) => cleanTitle(Array.from(name).slice(0, TITLE_LIMIT).join(''))
 
@@ -259,9 +266,15 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
   /** The feedback read aloud. It is kept, so listening again costs nothing. */
   const [sound, setSound] = useState<Blob | null>(null)
   const [isNewSound, setIsNewSound] = useState(false)
+  /** The language that questions are read aloud in, once the student has chosen one. */
+  const [listening, setListening] = useState(() => lastListening(opened.feedbackLanguages))
+  /** The question in each language it was heard in. It is kept, so hearing it again costs nothing. */
+  const [heard, setHeard] = useState<Record<string, Heard>>({})
 
   const [waiting, setWaiting] = useState('')
   const [problem, setProblem] = useState<ApiError | null>(null)
+  /** The last problem with hearing a question. It is shown next to that button, not at the answer. */
+  const [soundProblem, setSoundProblem] = useState<ApiError | null>(null)
   const busy = useRef(false)
   const unfinished = useRef(new Map<string, string>())
   /** Counts what may change the shelf, so that an older reply never replaces a newer one. */
@@ -541,6 +554,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
       setKnown(null)
       setNextPage(null)
       setSound(null)
+      setHeard({})
     }
     setQuestion(next)
   }
@@ -711,6 +725,26 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
     })
   }
 
+  /** Reads the question aloud in the language the student chose. */
+  const hearQuestion = ({ challenge_id }: OpenChallenge, language: string, allowed: boolean) => {
+    if (busy.current) return
+    keepListening(language)
+    setListening(language)
+    setIsNewSound(true)
+    if (heard[language]) return
+    if (!allowed) return ask({ action: 'hear', language })
+    void act(READING_OUT, async () => {
+      try {
+        const found = await send(`hear ${challenge_id} ${language}`, (id) => api.hearQuestion(challenge_id, language, id))
+        setHeard((before) => ({ ...before, [language]: found }))
+      } catch (cause) {
+        const error = asApiError(cause)
+        setSoundProblem(error)
+        throw error
+      }
+    })
+  }
+
   const check = async (current: OpenChallenge, allowed: boolean, text = answer) => {
     if (busy.current) return
     if (!allowed) {
@@ -769,6 +803,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
     if (askedFor.action === 'check' && choices.text_assessment) void check(question, true)
     if (askedFor.action === 'replace') replaceQuestion(question, true)
     if (askedFor.action === 'listen' && choices.speech && result) listen(result.attempt_id, true)
+    if (askedFor.action === 'hear' && choices.speech) hearQuestion(question, askedFor.language, true)
   }
 
   const openMissed = ({ book_id }: Book) =>
@@ -1122,6 +1157,7 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
         if (!question || !book) return null
         const mayCheck = (consent?.text_assessment ?? false) && mayUse(question.book_id)
         const canReplace = library.replaceable_ids.includes(question.challenge_id)
+        const isAboutSound = waiting === READING_OUT || (problem !== null && problem === soundProblem)
         return (
           <Recall
             key={question.challenge_id}
@@ -1148,7 +1184,20 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
             onShowInBook={() => void showInBook(question)}
             onShowAnswer={() => void showAnswer(question)}
             onReplace={canReplace ? () => replaceQuestion(question, mayUse(question.book_id)) : undefined}
-            status={status}
+            status={!isAboutSound && status}
+            listening={
+              !practice
+                ? {
+                    languages: opened.feedbackLanguages,
+                    language: listening,
+                    heard: (listening && heard[listening]) || null,
+                    startAtOnce: isNewSound,
+                    onListen: (language) =>
+                      hearQuestion(question, language, (consent?.speech ?? false) && mayUse(question.book_id)),
+                    status: isAboutSound && status,
+                  }
+                : undefined
+            }
             onAllow={consent && !mayCheck ? () => ask(null) : undefined}
             voice={
               !practice
@@ -1164,7 +1213,8 @@ function Session({ opened, practice, top, takeFocus, onNewSession, onDeleted }: 
                       void sendRecording(question, mayCheck, { number: recordings.current, pieces, words: [] })
                     },
                     onSendAgain: unsent && (() => void sendRecording(question, mayCheck, unsent)),
-                    waiting: waiting !== '',
+                    // Hearing the question doesn't keep the student from answering it.
+                    waiting: waiting !== '' && waiting !== READING_OUT,
                   }
                 : undefined
             }

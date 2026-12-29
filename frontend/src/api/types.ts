@@ -43,6 +43,9 @@ export type Challenge = { challenge_id: string; question: string; language: stri
 
 export type OpenChallenge = Challenge & { book_id: string; page: number }
 
+/** A question as it is read aloud. The sound is a WAV file, written as base64. */
+export type SpokenQuestion = { challenge_id: string; language: string; question: string; audio: string }
+
 /** What a good answer says, for a student who doesn't know it. */
 export type ShownAnswer = {
   challenge_id: string

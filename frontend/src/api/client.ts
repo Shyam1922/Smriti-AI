@@ -3,6 +3,7 @@ import {
   bookWording,
   connectionError,
   listeningWording,
+  questionSoundWording,
   questionWording,
   recordingWording,
   scanWording,
@@ -25,10 +26,11 @@ import type {
   ScannedPage,
   ShownAnswer,
   SessionInfo,
+  SpokenQuestion,
   Transcript,
 } from './types'
 
-/* One function for each route in contracts/api-contract.md, v0.3, v0.4 and v0.10. Every failure
+/* One function for each route in contracts/api-contract.md, v0.3, v0.4 and v0.10 to v0.12. Every failure
    is an ApiError. Nothing here retries by itself, because some requests cost
    money: the student decides, and the same activity ID or attempt is sent again. */
 
@@ -218,6 +220,30 @@ export const synthesize = (attemptId: string, activityId: string) =>
       const audio = await response.blob()
       if (!audio.type.startsWith('audio/')) throw new ApiError('bad_response', false)
       return audio
+    },
+  )
+
+/** The question in this language, with its sound. */
+export const hearQuestion = (challengeId: string, language: string, activityId: string) =>
+  send(
+    {
+      method: 'POST',
+      path: `/challenges/${encodeURIComponent(challengeId)}/listen`,
+      body: { language },
+      activityId,
+      wait: WAIT_FOR_SPEECH,
+      wording: questionSoundWording,
+    },
+    async (response) => {
+      const { audio, question } = (await response.json()) as SpokenQuestion
+      let bytes = ''
+      try {
+        bytes = atob(audio)
+      } catch {
+        // Not a sound, so it's handled like an empty one.
+      }
+      if (!bytes || !question) throw new ApiError('bad_response', false)
+      return { question, sound: new Blob([Uint8Array.from(bytes, (byte) => byte.charCodeAt(0))], { type: 'audio/wav' }) }
     },
   )
 

@@ -67,6 +67,11 @@ export const listeningWording: Wording = {
   request_conflict: 'We couldn’t get the sound. Press Listen again.',
 }
 
+export const questionSoundWording: Wording = {
+  ...listeningWording,
+  unavailable: `${NO_VOICE} You can still read the question here.`,
+}
+
 export const questionWording: Wording = {
   in_progress: 'Your question is still being written. Wait a moment, then try again.',
 }
