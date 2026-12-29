@@ -4,9 +4,9 @@ import json
 
 import httpx
 import pytest
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
-from backend.app.integrations.sarvam.assessment import AssessmentError
+from backend.app.integrations.sarvam.assessment import AssessmentError, complete
 from backend.app.integrations.sarvam.generation import QuestionPart, generate_question
 from backend.app.intelligence.generation import FALLBACK_HI, QuestionRejected, QuestionRule, ranges
 
@@ -23,11 +23,11 @@ def reply():
     ], "language": "en"}
 
 
-async def ask(data, sent, previous=None, page=PAGE):
+async def ask(data, sent, previous=None, page=PAGE, *, finish="stop"):
     def respond(request):
         sent.append(json.loads(request.content))
-        message = {"role": "assistant", "content": json.dumps(data)}
-        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": message}]})
+        message = {"role": "assistant", "content": data if isinstance(data, str) else json.dumps(data)}
+        return httpx.Response(200, json={"choices": [{"finish_reason": finish, "message": message}]})
 
     return await generate_question(page, previous, 5, api_key=SecretStr("fake-test-key"),
                                    transport=httpx.MockTransport(respond))
@@ -44,13 +44,13 @@ async def test_provider_schema_and_ordered_pairs():
     assert items["minItems"] == items["maxItems"] == 2
     item = schema["$defs"][items["items"]["$ref"].split("/")[-1]]
     assert "description" not in item
-    assert list(item["properties"]) == ["first_segment", "last_segment", "quote", "criterion", "question", "label", "hint", "hint_hi"]
+    assert list(item["properties"]) == ["first_segment", "last_segment", "quote", "question", "criterion", "label", "hint", "hint_hi"]
     assert {"hint_hi", "quote"} <= set(item["required"])
     assert item["properties"]["quote"]["minLength"] == 1
     assert item["properties"]["quote"]["maxLength"] == 400
     assert payload["max_tokens"] == 1400
     assert hashlib.sha256(payload["messages"][0]["content"].encode()).hexdigest() == (
-        "7469344214d7ae32c026c69ea20a23e7d235f7c9e614d9297842b5a36cefea70"
+        "84feec49bba6c074ac6be1ca874d3f758baba0d3c4912fe1742e7461d337d748"
     )
     assert item["properties"]["question"]["maxLength"] == 145
     assert not schema["additionalProperties"] and not item["additionalProperties"]
@@ -63,6 +63,82 @@ async def test_provider_schema_and_ordered_pairs():
         {k: v for k, v in i.items() if k not in {"question", "quote"}} for i in reversed(reply()["ideas"])
     ]
     assert [span[2] for span in ranges(PAGE, result, previous)] == [s.strip() for s in PAGE]
+
+
+def unfinished(count=2):
+    return json.dumps({"language": "en", "ideas": reply()["ideas"][:count]})[:-1]
+
+
+async def test_length_after_two_complete_ideas_and_blanks_closes_only_outer_object():
+    sent = []
+    result = await ask(unfinished() + "\n " * 2396, sent, finish="length")
+    assert len(sent) == 1
+    assert result.question == "What do roots do? What do stems do?"
+    assert len(ranges(PAGE, result)) == 2
+
+
+@pytest.mark.parametrize("raw,finish", [
+    (unfinished()[:-12] + " ", "length"),  # inside the second idea
+    (unfinished(1) + "\n", "length"),
+    (unfinished(), "length"),
+    (unfinished() + "} ", "length"),
+    (unfinished() + " ", "stop"),
+    (unfinished() + " ", "content_filter"),
+    (unfinished().replace('"language":', '"language":"ta","language":') + " ", "length"),
+])
+async def test_other_cut_or_invalid_replies_still_fail(raw, finish):
+    sent = []
+    with pytest.raises(AssessmentError) as exc:
+        await ask(raw, sent, finish=finish)
+    assert exc.value.code == "no_question" and len(sent) == 1
+
+
+async def test_non_question_caller_cannot_complete_a_cut_object():
+    class OtherReply(BaseModel):
+        numbers: list[int]
+
+    def respond(request):
+        message = {"role": "assistant", "content": '{"numbers":[1,2]  '}
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": message}]})
+
+    with pytest.raises(AssessmentError, match="unavailable"):
+        await complete({}, SecretStr("offline"), httpx.MockTransport(respond), 5, OtherReply)
+
+
+@pytest.mark.parametrize("leak", ["none", "context", "persistent"])
+async def test_only_leaked_context_can_be_removed(leak):
+    page = ("Rain falls on soil. ", PAGE[0], "Green cells need sunlight. ", PAGE[1])
+    data, sent = reply(), []
+    data["ideas"][1].update(first_segment=1, last_segment=2)
+    data["ideas"][0].update(first_segment=3, last_segment=4)
+    if leak != "none":
+        data["ideas"][1]["hint"] = page[0 if leak == "context" else 1].strip()
+    result = await ask(data, sent, page=page)
+    assert len(sent) == 1
+    if leak == "none":
+        assert [(i.first_segment, i.last_segment) for i in result.ideas] == [(1, 2), (3, 4)]
+    elif leak == "context":
+        assert [span[2] for span in ranges(page, result)] == [s.strip() for s in PAGE]
+    else:
+        with pytest.raises(QuestionRejected) as exc:
+            ranges(page, result)
+        assert exc.value.rule == QuestionRule.LEAK
+
+
+@pytest.mark.parametrize("question,rejected", [
+    ("Why do ROOTS absorb water from plants?", True),
+    ("Why do roots absorb water?", False),
+])
+async def test_criterion_overlap_uses_distinct_words_and_inclusive_threshold(question, rejected):
+    data, sent = reply(), []
+    data["ideas"][1].update(question=question, criterion="Roots absorb water from soil, soil.")
+    if rejected:
+        with pytest.raises(QuestionRejected) as exc:
+            await ask(data, sent)
+        assert exc.value.rule == QuestionRule.CRITERION
+    else:
+        assert len(ranges(PAGE, await ask(data, sent))) == 2
+    assert len(sent) == 1
 
 
 async def test_wide_ranges_and_wrong_heading_repaired_before_sorting():

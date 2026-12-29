@@ -69,21 +69,24 @@ def _parse_prism(envelope, submission):
         raise AssessmentError("unavailable") from None
 
 
-def _parse_chat(envelope, schema, invalid):
+def _parse_chat(envelope, schema, invalid, *, question_reply=False):
     try:
         choices = envelope["choices"]
         if not isinstance(choices, list) or len(choices) != 1:
             raise ValueError
         choice = choices[0]
         message = choice["message"]
-        if (
-            choice["finish_reason"] != "stop"
-            or message["role"] != "assistant"
-            or message.get("refusal")
-            or message.get("tool_calls")
-        ):
+        if message["role"] != "assistant" or message.get("refusal") or message.get("tool_calls"):
             raise ValueError
         content = message["content"]
+        if question_reply and choice["finish_reason"] == "length":
+            # Only close the outer object after a complete array and trailing blanks.
+            text = content.rstrip()
+            if text == content or not text.endswith("]"):
+                raise ValueError
+            content = text + "}"
+        elif choice["finish_reason"] != "stop":
+            raise ValueError
         return schema.model_validate(json.loads(content, object_pairs_hook=_unique_object))
     except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
         raise AssessmentError(invalid) from None
@@ -107,9 +110,10 @@ async def assess_seed_answer(
     return _parse_prism(_envelope(response, "unavailable"), submission)
 
 
-async def complete(payload, api_key, transport, budget, schema, *, invalid="unavailable", timeout="assessment_timeout"):
+async def complete(payload, api_key, transport, budget, schema, *, invalid="unavailable",
+                   timeout="assessment_timeout", question_reply=False):
     response = await _post(_CHAT_ENDPOINT, payload, api_key, transport, budget, timeout)
-    return _parse_chat(_envelope(response, invalid), schema, invalid)
+    return _parse_chat(_envelope(response, invalid), schema, invalid, question_reply=question_reply)
 
 
 async def _post(endpoint, payload, api_key, transport, budget, timeout):
