@@ -99,7 +99,7 @@ Do this only when all of these are true:
 2. Open the three dots next to it and choose **Seal**. Nobody can read a sealed value again, not even you.
 3. Add `SMRITI_APP_DAILY_REQUESTS` with `10` for the first try.
 4. Change `SMRITI_LIVE_CHECKS` and `SMRITI_LIVE_SPEECH` to `1`, then press **Deploy**.
-5. Answer once by voice, for less than 30 seconds. It is checked when you press **Stop**. Then listen to the feedback. This uses 3 requests, about ₹0.50 in [the last test](../README.md#tested-with-sarvam).
+5. Answer once by voice, for less than 30 seconds. It is checked when you press **Stop**. Then listen to the feedback. This uses 3 requests, about ₹0.50 in [the last test](DETAILS.md#test-results).
 6. To let Sarvam ask about students' own books, also change `SMRITI_LIVE_CHAPTERS` to `1` and press **Deploy**. This has not been tried with Sarvam yet, so test it with a made-up book first. Writing a question uses 1 request.
 7. Raise the daily limit when you are happy with it. At 200 requests, a day costs roughly ₹80 before tax if every request reads feedback aloud.
 
